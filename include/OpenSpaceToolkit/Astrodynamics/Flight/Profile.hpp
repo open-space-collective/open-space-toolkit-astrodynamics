@@ -336,6 +336,10 @@ class Profile
     /// central body (geodetic nadir, ECEF velocity and sliding ground velocity). See AlignAndConstrainGenerator for
     /// details on how the orientation is computed.
     ///
+    /// The angular velocity of the body frame is computed by finite difference of the generated orientation: a central
+    /// difference is used, falling back to a forward (resp. backward) difference at the start (resp. end) of the time
+    /// range over which the orbit and the targets are defined (e.g. a tabulated orbit or target trajectory).
+    ///
     /// @code{.cpp}
     ///              Orbit orbit = { ... };
     ///              const Shared<const Profile::PointingTarget> alignmentPointingTargetSPtr =
@@ -366,6 +370,10 @@ class Profile
     );
 
     /// @brief Construct a flight profile with fully custom pointing
+    ///
+    /// The angular velocity of the body frame is computed by finite difference of the generated orientation: a central
+    /// difference is used, falling back to a forward (resp. backward) difference at the start (resp. end) of the time
+    /// range over which the orbit and the orientation generator are defined (e.g. a tabulated orbit).
     ///
     /// @param anOrbit An orbit
     /// @param anOrientationGenerator An orientation generator
@@ -453,6 +461,18 @@ class Profile
     static Vector3d ComputeOrbitalMomentumDirectionVector(const State& aState);
 
     static Vector3d ComputeClockingVector(const Vector3d& anAlignmentVector, const Vector3d& aDesiredClockingVector);
+
+    /// @brief Compute the angular velocity of a body frame with respect to its reference frame, expressed in the body
+    /// frame, by finite difference of two orientations of the body frame.
+    ///
+    /// @param aStartOrientation Orientation of the body frame (q_B_REF) at the start of the time step
+    /// @param anEndOrientation Orientation of the body frame (q_B_REF) at the end of the time step
+    /// @param aTimeStep Time step between the two orientations
+    /// @return Angular velocity of the body frame with respect to the reference frame, expressed in the body frame
+    /// [rad/s]
+    static Vector3d ComputeAngularVelocity(
+        const Quaternion& aStartOrientation, const Quaternion& anEndOrientation, const Duration& aTimeStep
+    );
 };
 
 }  // namespace flight

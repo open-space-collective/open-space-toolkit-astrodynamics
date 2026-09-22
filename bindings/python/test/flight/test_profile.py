@@ -4,6 +4,8 @@ from datetime import datetime
 
 import pytest
 
+import numpy as np
+
 from ostk.mathematics.geometry.d3.transformation.rotation import Quaternion
 from ostk.mathematics.curve_fitting import Interpolator
 
@@ -294,3 +296,19 @@ class TestProfile:
 
         assert orientation is not None
         assert orientation(orbit.get_state_at(instant)) is not None
+
+    def test_custom_pointing_angular_velocity(self, orbit: Orbit, instant: Instant):
+        profile = Profile.aligned_and_constrained_pointing(
+            orbit=orbit,
+            alignment_pointing_target=Profile.PointingTarget(
+                Profile.PointingTarget.Type.GeocentricNadir, [0.0, 0.0, 1.0]
+            ),
+            clocking_pointing_target=Profile.PointingTarget(
+                Profile.PointingTarget.Type.VelocityECI, [1.0, 0.0, 0.0]
+            ),
+        )
+
+        state = profile.get_state_at(instant)
+
+        assert len(state.get_angular_velocity()) == 3
+        assert np.linalg.norm(state.get_angular_velocity()) > 0.0

@@ -398,6 +398,11 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
 
                 The celestial object of the orbit is used for the target types that depend on the rotation or shape of the central body (geodetic nadir, ECEF velocity and sliding ground velocity). See `align_and_constrain_generator` for details on how the orientation is computed.
 
+                The angular velocity of the body frame is computed by finite difference of the generated orientation:
+                a central difference is used, falling back to a forward (resp. backward) difference at the start
+                (resp. end) of the time range over which the orbit and the targets are defined (e.g. a tabulated
+                orbit or target trajectory).
+
                 Args:
                     orbit (Orbit): The orbit.
                     alignment_pointing_target (Profile.PointingTarget): The alignment pointing constraint (primary constraint, met exactly).
@@ -419,6 +424,11 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             &Profile::CustomPointing,
             R"doc(
                 Create a profile with fully custom pointing.
+
+                The angular velocity of the body frame is computed by finite difference of the generated orientation:
+                a central difference is used, falling back to a forward (resp. backward) difference at the start
+                (resp. end) of the time range over which the orbit and the orientation generator are defined
+                (e.g. a tabulated orbit).
 
                 Args:
                     orbit (Orbit): The orbit.
