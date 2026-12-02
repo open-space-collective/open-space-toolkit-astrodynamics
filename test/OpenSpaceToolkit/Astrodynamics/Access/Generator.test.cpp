@@ -1,5 +1,7 @@
 /// Apache License 2.0
 
+#include <optional>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 #include <OpenSpaceToolkit/Core/Container/Table.hpp>
 #include <OpenSpaceToolkit/Core/Container/Tuple.hpp>
@@ -11,6 +13,7 @@
 #include <OpenSpaceToolkit/Physics/Coordinate/Spherical/AER.hpp>
 #include <OpenSpaceToolkit/Physics/Coordinate/Spherical/LLA.hpp>
 #include <OpenSpaceToolkit/Physics/Environment/Object/Celestial/Earth.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Time.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Access/Generator.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
@@ -1360,6 +1363,168 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Access_Generator, ComputeAccesses_8)
         // Regression test; if Access 2 was found when computing precise crossings for Access 3, then Access 3 would be
         // around 2 hours long.
         EXPECT_LT(accesses[1].getInterval().getDuration(), Duration::Minutes(20.0));
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Access_Generator, ComputeAccesses_FixedTargetsCoarseIntervals)
+{
+    // The batched fixed-target path builds the coarse access intervals from visibility transitions while stepping,
+    // and evaluates elevation bounds in sine space. Check it against a brute-force oracle: the geocentric elevation of
+    // every target at every grid instant, grouped into closed runs from the first to the last visible grid instant.
+    // The analysis interval starts and ends inside accesses, so runs open at the first and at the last grid instant
+    // are covered, and the elevation upper bound is below 90 deg, so high passes are split in two.
+
+    const Instant epoch = Instant::DateTime(DateTime(2025, 1, 1, 0, 0, 0), Scale::UTC);
+    const Orbit orbit = Orbit::SunSynchronous(
+        epoch, Length::Kilometers(500.0), ostk::physics::time::Time(10, 30, 0), defaultEarthSPtr_
+    );
+
+    const double lowerBound_deg = 10.0;
+    const double upperBound_deg = 75.0;
+    const VisibilityCriterion visibilityCriterion = VisibilityCriterion::FromElevationInterval(
+        ostk::mathematics::object::Interval<double>::Closed(lowerBound_deg, upperBound_deg)
+    );
+
+    Array<AccessTarget> accessTargets = Array<AccessTarget>::Empty();
+    for (double latitude_deg = -60.0; latitude_deg <= 60.0; latitude_deg += 20.0)
+    {
+        for (double longitude_deg = -180.0; longitude_deg < 180.0; longitude_deg += 30.0)
+        {
+            accessTargets.add(AccessTarget::FromLLA(
+                visibilityCriterion,
+                LLA(Angle::Degrees(latitude_deg), Angle::Degrees(longitude_deg), Length::Meters(0.0)),
+                defaultEarthSPtr_
+            ));
+        }
+    }
+
+    const Generator generator = {defaultEnvironment_, Duration::Seconds(30.0), defaultTolerance_};
+
+    // Start and end the analysis interval inside accesses of the first targets that have one.
+    const Array<Array<Access>> referenceAccesses =
+        generator.computeAccesses(Interval::Closed(epoch, epoch + Duration::Hours(12.0)), accessTargets, orbit, true);
+
+    std::optional<Instant> startInstant;
+    std::optional<Instant> endInstant;
+    for (const Array<Access>& accesses : referenceAccesses)
+    {
+        for (const Access& access : accesses)
+        {
+            if (access.getDuration() < Duration::Minutes(2.0))
+            {
+                continue;
+            }
+
+            const Instant midInstant = access.getAcquisitionOfSignal() + access.getDuration() / 2.0;
+
+            if (!startInstant.has_value() && midInstant < epoch + Duration::Hours(3.0))
+            {
+                startInstant = midInstant;
+            }
+
+            if (midInstant > epoch + Duration::Hours(9.0))
+            {
+                endInstant = midInstant;
+            }
+        }
+    }
+
+    ASSERT_TRUE(startInstant.has_value());
+    ASSERT_TRUE(endInstant.has_value());
+
+    const Interval analysisInterval = Interval::Closed(startInstant.value(), endInstant.value());
+
+    const Array<Array<Access>> accessesPerTarget =
+        generator.computeAccesses(analysisInterval, accessTargets, orbit, true);
+
+    ASSERT_EQ(accessesPerTarget.getSize(), accessTargets.getSize());
+
+    // Oracle
+    const Array<Instant> instants = analysisInterval.generateGrid(generator.getStep());
+
+    Array<Vector3d> satellitePositions_ITRF = Array<Vector3d>::Empty();
+    for (const Instant& instant : instants)
+    {
+        satellitePositions_ITRF.add(orbit.getStateAt(instant).inFrame(Frame::ITRF()).getPosition().getCoordinates());
+    }
+
+    const double lowerBound_rad = lowerBound_deg * M_PI / 180.0;
+    const double upperBound_rad = upperBound_deg * M_PI / 180.0;
+
+    Index runCount = 0;
+    bool hasRunOpenAtStart = false;
+    bool hasRunOpenAtEnd = false;
+
+    for (Index i = 0; i < accessTargets.getSize(); ++i)
+    {
+        const Vector3d targetPosition_ITRF = accessTargets[i].getPosition(defaultEarthSPtr_).getCoordinates();
+
+        Array<Interval> expectedIntervals = Array<Interval>::Empty();
+        std::optional<Index> runStartIndex;
+
+        for (Index k = 0; k < instants.getSize(); ++k)
+        {
+            const Vector3d dx = satellitePositions_ITRF[k] - targetPosition_ITRF;
+            const double elevation_rad = std::asin(dx.dot(targetPosition_ITRF.normalized()) / dx.norm());
+            const bool inAccess = (elevation_rad > lowerBound_rad) && (elevation_rad < upperBound_rad);
+
+            if (inAccess && !runStartIndex.has_value())
+            {
+                runStartIndex = k;
+            }
+
+            if (!inAccess && runStartIndex.has_value())
+            {
+                expectedIntervals.add(Interval::Closed(instants[runStartIndex.value()], instants[k - 1]));
+                runStartIndex.reset();
+            }
+        }
+
+        if (runStartIndex.has_value())
+        {
+            expectedIntervals.add(Interval::Closed(instants[runStartIndex.value()], instants.getLast()));
+        }
+
+        const Array<Access>& accesses = accessesPerTarget[i];
+
+        ASSERT_EQ(accesses.getSize(), expectedIntervals.getSize()) << "Target " << i;
+
+        for (Index j = 0; j < accesses.getSize(); ++j)
+        {
+            EXPECT_EQ(accesses[j].getAcquisitionOfSignal(), expectedIntervals[j].getStart()) << "Target " << i;
+            EXPECT_EQ(accesses[j].getLossOfSignal(), expectedIntervals[j].getEnd()) << "Target " << i;
+
+            hasRunOpenAtStart = hasRunOpenAtStart || (expectedIntervals[j].getStart() == instants.getFirst());
+            hasRunOpenAtEnd = hasRunOpenAtEnd || (expectedIntervals[j].getEnd() == instants.getLast());
+        }
+
+        runCount += accesses.getSize();
+    }
+
+    EXPECT_GT(runCount, 50);
+    EXPECT_TRUE(hasRunOpenAtStart);
+    EXPECT_TRUE(hasRunOpenAtEnd);
+
+    // The refined accesses of the batched path match the single-target path, for a subset of targets.
+    {
+        const Array<Array<Access>> refinedAccessesPerTarget =
+            generator.computeAccesses(analysisInterval, accessTargets, orbit);
+
+        for (Index i = 0; i < accessTargets.getSize(); i += 7)
+        {
+            const Array<Access> expectedAccesses = generator.computeAccesses(analysisInterval, accessTargets[i], orbit);
+
+            ASSERT_EQ(refinedAccessesPerTarget[i].getSize(), expectedAccesses.getSize());
+
+            for (Index j = 0; j < expectedAccesses.getSize(); ++j)
+            {
+                EXPECT_EQ(
+                    refinedAccessesPerTarget[i][j].getAcquisitionOfSignal(),
+                    expectedAccesses[j].getAcquisitionOfSignal()
+                );
+                EXPECT_EQ(refinedAccessesPerTarget[i][j].getLossOfSignal(), expectedAccesses[j].getLossOfSignal());
+            }
+        }
     }
 }
 
