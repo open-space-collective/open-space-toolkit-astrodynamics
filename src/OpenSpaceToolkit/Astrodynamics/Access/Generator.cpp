@@ -554,31 +554,43 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
         }
 
         // The elevation is monotonic in its sine over [-90, 90] deg, so the bounds are compared in sine space: this
-        // avoids a per-target asin, and the target directions are normalized once rather than at every step.
-        const MatrixXd fromPositionDirections_ITRF = fromPositionCoordinates_ITRF.colwise().normalized();
+        // avoids a per-target asin.
+        //
+        // With r the target position, u = r / |r| and s the satellite position, the target-to-satellite vector is
+        // d = s - r, so d.u = s.u - |r| and |d|^2 = |s|^2 - 2 |r| (s.u) + |r|^2. The only per-step product is then the
+        // (targets x 3) * 3 matrix-vector product s.u, and the rest are element-wise array operations. The bounds are
+        // compared as d.u against sin(bound) |d| (|d| > 0), which avoids a division.
+        const MatrixXd fromPositionDirections_ITRF = fromPositionCoordinates_ITRF.colwise().normalized().transpose();
+        const Eigen::ArrayXd fromPositionNorms = fromPositionCoordinates_ITRF.colwise().norm().transpose().array();
+        const Eigen::ArrayXd fromPositionSquaredNorms = fromPositionNorms.square();
         const Eigen::ArrayXd sinElevationLowerBounds = elevationLowerBounds.array().sin();
         const Eigen::ArrayXd sinElevationUpperBounds = elevationUpperBounds.array().sin();
 
-        visibilityCriterionFilter = [fromPositionDirections_ITRF, sinElevationLowerBounds, sinElevationUpperBounds](
+        visibilityCriterionFilter = [fromPositionDirections_ITRF,
+                                     fromPositionNorms,
+                                     fromPositionSquaredNorms,
+                                     sinElevationLowerBounds,
+                                     sinElevationUpperBounds](
                                         const MatrixXd& aFromPositionCoordinates_ITRF,
                                         const Vector3d& aToPositionCoordinates_ITRF,
                                         const Instant& anInstant
                                     )
         {
+            (void)aFromPositionCoordinates_ITRF;
             (void)anInstant;
 
-            const Eigen::Index count = aFromPositionCoordinates_ITRF.cols();
-            ArrayXb mask(count);
+            const Eigen::ArrayXd toPositionProjections =
+                (fromPositionDirections_ITRF * aToPositionCoordinates_ITRF).array();
 
-            for (Eigen::Index i = 0; i < count; ++i)
-            {
-                const Vector3d dx = aToPositionCoordinates_ITRF - aFromPositionCoordinates_ITRF.col(i);
-                const double sinElevation = dx.dot(fromPositionDirections_ITRF.col(i)) / dx.norm();
+            const Eigen::ArrayXd sinElevationNumerators = toPositionProjections - fromPositionNorms;
+            const Eigen::ArrayXd ranges = (aToPositionCoordinates_ITRF.squaredNorm() -
+                                           2.0 * fromPositionNorms * toPositionProjections + fromPositionSquaredNorms)
+                                              .sqrt();
 
-                mask(i) = (sinElevation > sinElevationLowerBounds(i)) && (sinElevation < sinElevationUpperBounds(i));
-            }
-
-            return mask;
+            return ArrayXb(
+                (sinElevationNumerators > sinElevationLowerBounds * ranges) &&
+                (sinElevationNumerators < sinElevationUpperBounds * ranges)
+            );
         };
     }
     else
@@ -588,9 +600,6 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
 
     const Array<Instant> instants = anInterval.generateGrid(this->step_);
 
-    // Access intervals are built while stepping, from the visibility transitions of each target, rather than from a
-    // dense (steps x targets) visibility matrix: that matrix is O(steps x targets) memory (3.5 GB for 10,000 targets
-    // over a day at 1 s) and filling it one row per step is a strided write per target.
     Array<Array<physics::time::Interval>> accessIntervalsPerTarget =
         Array<Array<physics::time::Interval>>(targetCount, Array<physics::time::Interval>::Empty());
 
