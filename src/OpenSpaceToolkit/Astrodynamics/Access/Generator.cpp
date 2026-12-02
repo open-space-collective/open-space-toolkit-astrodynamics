@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include <OpenSpaceToolkit/Core/Container/Triple.hpp>
 
@@ -442,19 +443,6 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
         return {azimuth_rad, elevation_rad, range_m};
     };
 
-    const auto computeElevations = [&fromPositionCoordinates_ITRF](const Vector3d& aToPositionCoordinates_ITRF
-                                   ) -> VectorXd
-    {
-        const MatrixXd dx = (-fromPositionCoordinates_ITRF).colwise() + aToPositionCoordinates_ITRF;
-        const MatrixXd fromPositionDirection_ITRF = fromPositionCoordinates_ITRF.colwise().normalized();
-
-        // columnwise dot product of dx and fromPositionDirection_ITRF
-        const VectorXd dx_Z =
-            (dx.cwiseProduct(fromPositionDirection_ITRF)).colwise().sum().array() / dx.colwise().norm().array();
-
-        return dx_Z.array().asin();
-    };
-
     std::function<ArrayXb(const MatrixXd&, const Vector3d&, const Instant&)> visibilityCriterionFilter;
 
     if (allAccessTargetsHaveAERIntervals)
@@ -565,20 +553,32 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             elevationUpperBounds(i) = visibilityCriterion.elevation.getUpperBound();
         }
 
-        visibilityCriterionFilter = [elevationLowerBounds, elevationUpperBounds, &computeElevations](
+        // The elevation is monotonic in its sine over [-90, 90] deg, so the bounds are compared in sine space: this
+        // avoids a per-target asin, and the target directions are normalized once rather than at every step.
+        const MatrixXd fromPositionDirections_ITRF = fromPositionCoordinates_ITRF.colwise().normalized();
+        const Eigen::ArrayXd sinElevationLowerBounds = elevationLowerBounds.array().sin();
+        const Eigen::ArrayXd sinElevationUpperBounds = elevationUpperBounds.array().sin();
+
+        visibilityCriterionFilter = [fromPositionDirections_ITRF, sinElevationLowerBounds, sinElevationUpperBounds](
                                         const MatrixXd& aFromPositionCoordinates_ITRF,
                                         const Vector3d& aToPositionCoordinates_ITRF,
                                         const Instant& anInstant
                                     )
         {
             (void)anInstant;
-            (void)aFromPositionCoordinates_ITRF;
 
-            const VectorXd elevations = computeElevations(aToPositionCoordinates_ITRF);
+            const Eigen::Index count = aFromPositionCoordinates_ITRF.cols();
+            ArrayXb mask(count);
 
-            return (elevations.array() > elevationLowerBounds.array() &&
-                    elevations.array() < elevationUpperBounds.array())
-                .eval();
+            for (Eigen::Index i = 0; i < count; ++i)
+            {
+                const Vector3d dx = aToPositionCoordinates_ITRF - aFromPositionCoordinates_ITRF.col(i);
+                const double sinElevation = dx.dot(fromPositionDirections_ITRF.col(i)) / dx.norm();
+
+                mask(i) = (sinElevation > sinElevationLowerBounds(i)) && (sinElevation < sinElevationUpperBounds(i));
+            }
+
+            return mask;
         };
     }
     else
@@ -588,7 +588,14 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
 
     const Array<Instant> instants = anInterval.generateGrid(this->step_);
 
-    MatrixXi inAccessPerTarget = MatrixXi::Zero(instants.getSize(), targetCount);
+    // Access intervals are built while stepping, from the visibility transitions of each target, rather than from a
+    // dense (steps x targets) visibility matrix: that matrix is O(steps x targets) memory (3.5 GB for 10,000 targets
+    // over a day at 1 s) and filling it one row per step is a strided write per target.
+    Array<Array<physics::time::Interval>> accessIntervalsPerTarget =
+        Array<Array<physics::time::Interval>>(targetCount, Array<physics::time::Interval>::Empty());
+
+    ArrayXb previousInAccess = ArrayXb::Constant(targetCount, false);
+    std::vector<Index> accessStartIndices(targetCount, 0);
 
     // Bind the state filter once, rather than copying the std::function on every step.
     const std::function<bool(const State&, const State&)>& stateFilter = this->stateFilter_;
@@ -616,15 +623,38 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             }
         }
 
-        inAccessPerTarget.row(index) = inAccess.cast<int>().transpose();
+        // Same intervals as ComputeIntervals: closed, from the first to the last grid instant of each visible run.
+        for (Index i = 0; i < targetCount; ++i)
+        {
+            if (inAccess(i) == previousInAccess(i))
+            {
+                continue;
+            }
+
+            if (inAccess(i))
+            {
+                accessStartIndices[i] = index;
+            }
+            else
+            {
+                accessIntervalsPerTarget[i].add(
+                    physics::time::Interval::Closed(instants[accessStartIndices[i]], instants[index - 1])
+                );
+            }
+        }
+
+        previousInAccess = inAccess;
     }
 
-    Array<Array<physics::time::Interval>> accessIntervalsPerTarget =
-        Array<Array<physics::time::Interval>>(targetCount, Array<physics::time::Interval>::Empty());
-
+    // Close the accesses still open at the last grid instant.
     for (Index i = 0; i < targetCount; ++i)
     {
-        accessIntervalsPerTarget[i] = ComputeIntervals(inAccessPerTarget.col(i), instants);
+        if (previousInAccess(i))
+        {
+            accessIntervalsPerTarget[i].add(
+                physics::time::Interval::Closed(instants[accessStartIndices[i]], instants.getLast())
+            );
+        }
     }
 
     if (!coarse)
