@@ -38,7 +38,6 @@ using ostk::core::type::Shared;
 using ostk::mathematics::object::Interval;
 using ostk::mathematics::object::Matrix3d;
 using ostk::mathematics::object::Vector3d;
-using ostk::mathematics::object::VectorXi;
 
 using ostk::physics::coordinate::Position;
 using ostk::physics::coordinate::spherical::AER;
@@ -484,16 +483,6 @@ class Generator
         const AccessTarget& anAccessTarget,
         const Shared<const Celestial>& aCelestialSPtr
     ) const;
-
-    /// @brief Convert a sampled in-access flag series into contiguous access intervals.
-    ///
-    /// @details Each run of consecutive in-access samples becomes one closed interval spanning its first and last
-    /// in-access instants. A run still open at the last sample ends at that sample.
-    ///
-    /// @param inAccess Per-sample in-access flags (1 when in access, 0 otherwise), aligned with instants.
-    /// @param instants The sampled instants.
-    /// @return The coarse access intervals, in chronological order.
-    static Array<physics::time::Interval> ComputeIntervals(const VectorXi& inAccess, const Array<Instant>& instants);
 
     /// @brief Build a single Access from an access interval.
     ///
