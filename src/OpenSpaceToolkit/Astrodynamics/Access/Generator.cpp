@@ -23,11 +23,9 @@ using ostk::core::container::Triple;
 using ostk::mathematics::geometry::d3::object::Point;
 using ostk::mathematics::geometry::d3::object::Segment;
 using ostk::mathematics::object::MatrixXd;
-using ostk::mathematics::object::MatrixXi;
 using ostk::mathematics::object::Vector2d;
 using ostk::mathematics::object::Vector3d;
 using ostk::mathematics::object::VectorXd;
-using ostk::mathematics::object::VectorXi;
 using ArrayXb = Eigen::Array<bool, Eigen::Dynamic, 1>;
 
 using ostk::physics::coordinate::Frame;
@@ -632,7 +630,7 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             }
         }
 
-        // Same intervals as ComputeIntervals: closed, from the first to the last grid instant of each visible run.
+        // Each visible run becomes a closed interval, from its first to its last visible grid instant.
         for (Index i = 0; i < targetCount; ++i)
         {
             if (inAccess(i) == previousInAccess(i))
@@ -934,48 +932,6 @@ Array<physics::time::Interval> Generator::computePreciseCrossings(
     }
 
     return preciseAccessIntervals;
-}
-
-Array<physics::time::Interval> Generator::ComputeIntervals(const VectorXi& inAccess, const Array<Instant>& instants)
-{
-    Array<physics::time::Interval> accessIntervals = Array<physics::time::Interval>::Empty();
-
-    VectorXi padded = VectorXi::Zero(inAccess.size() + 2);  // adding zeros to start and end
-    padded.segment(1, inAccess.size()) = inAccess;
-
-    const Index paddedSize = padded.size() - 1;
-    const VectorXi diff = padded.tail(paddedSize) - padded.head(paddedSize);
-
-    std::optional<Instant> startInstant;
-
-    for (Eigen::Index j = 0; j < diff.size() - 1; ++j)
-    {
-        if (!diff[j])
-        {
-            continue;
-        }
-
-        if (diff[j] == 1)
-        {
-            startInstant = instants[j];
-        }
-
-        if (diff[j] == -1)
-        {
-            const Instant endInstant = instants[j - 1];
-
-            accessIntervals.add(physics::time::Interval::Closed(startInstant.value(), endInstant));
-        }
-    }
-
-    // account for last partial interval
-
-    if (diff.tail<1>().value() == -1)
-    {
-        accessIntervals.add(physics::time::Interval::Closed(startInstant.value(), instants.getLast()));
-    }
-
-    return accessIntervals;
 }
 
 Access Generator::GenerateAccess(
