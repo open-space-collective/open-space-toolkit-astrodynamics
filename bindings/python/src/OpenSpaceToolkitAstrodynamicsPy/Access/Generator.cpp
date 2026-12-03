@@ -78,7 +78,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_position",
             &AccessTarget::getPosition,
             R"doc(
-                Get the position of the access target.
+                Get the fixed position associated with the access target.
 
                 Args:
                     celestial (Celestial): The celestial body whose body frame the position is expressed in.
