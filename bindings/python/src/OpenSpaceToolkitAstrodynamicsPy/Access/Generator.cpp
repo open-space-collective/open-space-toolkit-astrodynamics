@@ -30,6 +30,9 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
         R"doc(
             Represents the configuration for an Access target, including azimuth, elevation, and range intervals, as well
             as position and LLA (Latitude, Longitude, Altitude).
+
+            Provides methods to retrieve the trajectory, position, LLA, and intervals for azimuth, elevation, and range,
+            and to compute the SEZ (South-East-Zenith) rotation matrix.
         )doc"
     );
 
@@ -75,13 +78,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_position",
             &AccessTarget::getPosition,
             R"doc(
-                Get the fixed position associated with the access target.
+                Get the position of the access target.
 
                 Args:
-                    celestial (Celestial): The celestial whose body frame will be used.
+                    celestial (Celestial): The celestial body whose body frame the position is expressed in.
 
                 Returns:
-                    Position: The position in the celestial body frame.
+                    Position: The position, in the celestial body frame.
             )doc"
         )
         .def(
@@ -103,7 +106,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             &AccessTarget::computeR_SEZ_ECEF,
             arg("celestial"),
             R"doc(
-                Compute the rotation matrix from ECEF to SEZ frame.
+                Compute the rotation matrix from the ECEF (Earth-Centered-Earth-Fixed) frame to the SEZ
+                (South-East-Zenith) frame.
 
                 Args:
                     celestial (Celestial): The celestial body for the rotation computation.
@@ -167,8 +171,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
         aModule,
         "Generator",
         R"doc(
-            An access generator.
+            Computes access intervals between a trajectory and one or more access targets.
 
+            The Generator evaluates visibility between a "from" trajectory (e.g. a satellite) and one or more
+            AccessTarget objects over a given time interval. It steps through the interval at a configurable cadence,
+            detects crossings of the visibility condition, and then refines each crossing to within a configurable
+            tolerance. Optional access-level and state-level filter functions allow further pruning of the resulting
+            Access objects.
         )doc"
     )
 
@@ -183,11 +192,16 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
                 Constructor.
 
                 Args:
-                    environment (Environment): The environment.
-                    step (Duration): The step. Defaults to Duration.minutes(1.0).
-                    tolerance (Duration): The tolerance. Defaults to Duration.microseconds(1.0).
-                    access_filter (function): The access filter. Defaults to None.
-                    state_filter (function): The state filter. Defaults to None.
+                    environment (Environment): The space environment used for frame transformations and celestial
+                        body access.
+                    step (Duration): The time step used when sampling the interval to detect visibility crossings.
+                        Defaults to Duration.minutes(1.0).
+                    tolerance (Duration): The temporal tolerance used when refining the precise time of an access
+                        crossing. Defaults to Duration.microseconds(1.0).
+                    access_filter (function): An optional predicate applied to each candidate Access; only accesses
+                        for which it returns True are retained. Defaults to None.
+                    state_filter (function): An optional predicate applied to the pair of from/to States at each
+                        sample; samples for which it returns False are treated as non-visible. Defaults to None.
 
             )doc",
             arg("environment"),
@@ -201,10 +215,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_step",
             &Generator::getStep,
             R"doc(
-                Get the step.
+                Get the time step used when sampling the interval.
 
                 Returns:
-                    Duration: The step.
+                    Duration: The sampling time step.
 
             )doc"
         )
@@ -212,10 +226,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_tolerance",
             &Generator::getTolerance,
             R"doc(
-                Get the tolerance.
+                Get the temporal tolerance used for crossing refinement.
 
                 Returns:
-                    Duration: The tolerance.
+                    Duration: The crossing refinement tolerance.
 
             )doc"
         )
@@ -223,10 +237,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_access_filter",
             &Generator::getAccessFilter,
             R"doc(
-                Get the access filter.
+                Get the access filter predicate.
 
                 Returns:
-                    function: The access filter.
+                    function: The access filter function, or None if none was set.
 
             )doc"
         )
@@ -234,10 +248,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_state_filter",
             &Generator::getStateFilter,
             R"doc(
-                Get the state filter.
+                Get the state filter predicate.
 
                 Returns:
-                    function: The state filter.
+                    function: The state filter function, or None if none was set.
 
             )doc"
         )
@@ -246,14 +260,18 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "get_condition_function",
             &Generator::getConditionFunction,
             R"doc(
-                Get the condition function.
+                Get a boolean condition function that evaluates visibility at a given instant.
+
+                Returns a callable that, when invoked with an Instant, evaluates whether the given access target is
+                visible from the "to" trajectory at that moment. This is primarily used internally to drive the
+                crossing-detection logic, but is exposed for advanced use cases such as custom solvers.
 
                 Args:
-                    access_target (AccessTarget): The access target from which the condition function is being evaluated against.
-                    to_trajectory (Trajectory): The trajectory to which the condition function is being evaluated against.
+                    access_target (AccessTarget): The access target to evaluate visibility against.
+                    to_trajectory (Trajectory): The trajectory of the observer (e.g. satellite).
 
                 Returns:
-                    function: The condition function.
+                    function: A function that returns True when the target is visible at a given instant.
 
             )doc",
             arg("access_target"),
@@ -265,16 +283,21 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
                 &Generator::computeAccesses, const_
             ),
             R"doc(
-                Compute the accesses.
+                Compute accesses between a single access target and a trajectory over a time interval.
+
+                Steps through the given interval at the configured step size, detects transitions in the visibility
+                condition, and refines each transition to within the configured tolerance. The optional access filter
+                and state filter are applied during this process.
 
                 Args:
                     interval (Interval): The time interval over which to compute accesses.
-                    access_target (AccessTarget): The access target to compute the accesses with.
-                    to_trajectory (Trajectory): The trajectory to co compute the accesses with.
-                    coarse (bool): True to use coarse mode. Defaults to False. Only available for fixed targets.
+                    access_target (AccessTarget): The access target to evaluate visibility against.
+                    to_trajectory (Trajectory): The trajectory of the observer (e.g. satellite).
+                    coarse (bool): If True, skips precise crossing refinement and returns coarse intervals only.
+                        Only available for fixed targets. Defaults to False.
 
                 Returns:
-                    Accesses: The accesses.
+                    list[Access]: The accesses, one per visibility window.
 
             )doc",
             arg("interval"),
@@ -288,16 +311,22 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
                 &Generator::computeAccesses, const_
             ),
             R"doc(
-                Compute the accesses.
+                Compute accesses between multiple access targets and a trajectory over a time interval.
+
+                Equivalent to calling the single-target overload for each access target, but uses a more efficient
+                batched implementation for fixed targets. Returns one list of accesses per target, in the same order
+                as access_targets.
 
                 Args:
                     interval (Interval): The time interval over which to compute accesses.
-                    access_targets (list[AccessTarget]): The access targets to compute the accesses with.
-                    to_trajectory (Trajectory): The trajectory to co compute the accesses with.
-                    coarse (bool): True to use coarse mode. Defaults to False. Only available for fixed targets.
+                    access_targets (list[AccessTarget]): The access targets to evaluate visibility against.
+                    to_trajectory (Trajectory): The trajectory of the observer (e.g. satellite).
+                    coarse (bool): If True, skips precise crossing refinement and returns coarse intervals only.
+                        Only available for fixed targets. Defaults to False.
 
                 Returns:
-                    Accesses: The accesses.
+                    list[list[Access]]: The accesses, one list per access target, in the same order as
+                        access_targets.
 
             )doc",
             arg("interval"),
@@ -309,10 +338,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "set_step",
             &Generator::setStep,
             R"doc(
-            Set the step.
+            Set the time step used when sampling the interval.
 
             Args:
-                step (Duration): The step.
+                step (Duration): The new sampling time step.
 
         )doc",
             arg("step")
@@ -321,10 +350,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "set_tolerance",
             &Generator::setTolerance,
             R"doc(
-            Set the tolerance.
+            Set the temporal tolerance used for crossing refinement.
 
             Args:
-                tolerance (Duration): The tolerance.
+                tolerance (Duration): The new crossing refinement tolerance.
 
         )doc",
             arg("tolerance")
@@ -333,10 +362,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "set_access_filter",
             &Generator::setAccessFilter,
             R"doc(
-            Set the access filter.
+            Set the access filter predicate.
+
+            The filter is applied to each candidate Access after all crossings have been refined. Only accesses for
+            which the predicate returns True are included in the result.
 
             Args:
-                access_filter (function): The access filter.
+                access_filter (function): The new access filter function.
 
         )doc",
             arg("access_filter")
@@ -345,10 +377,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Access_Generator(nanobind::module_& 
             "set_state_filter",
             &Generator::setStateFilter,
             R"doc(
-            Set the state filter.
+            Set the state filter predicate.
+
+            The filter is evaluated at each sample instant. If the predicate returns False for a given pair of
+            from/to States, that sample is treated as non-visible regardless of the geometric visibility criterion.
 
             Args:
-                state_filter (function): The state filter.
+                state_filter (function): The new state filter function.
 
         )doc",
             arg("state_filter")
