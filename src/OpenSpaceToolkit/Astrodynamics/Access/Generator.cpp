@@ -553,8 +553,8 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             elevationUpperBounds(i) = visibilityCriterion.elevation.getUpperBound();
         }
 
-        // The elevation is monotonic in its sine over [-90, 90] deg, so the bounds are compared in sine space: this
-        // avoids a per-target asin.
+        // The sine function of the elevation is monotonic increasing over [-90, 90] deg, so the bounds are compared in sine space: this
+        // avoids a per-target asin, which is computationally expensive.
         //
         // With r the target position, u = r / |r| and s the satellite position, the target-to-satellite vector is
         // d = s - r, so d.u = s.u - |r| and |d|^2 = |s|^2 - 2 |r| (s.u) + |r|^2. The only per-step product is then the
