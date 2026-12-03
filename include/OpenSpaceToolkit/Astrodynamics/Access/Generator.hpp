@@ -106,7 +106,7 @@ class AccessTarget
     /// @return The trajectory
     const Trajectory& getTrajectory() const;
 
-    /// @brief Get the position
+    /// @brief Get the fixed position associated with the access target
     ///
     /// @code{.cpp}
     ///              AccessTarget accessTarget = { ... } ;
