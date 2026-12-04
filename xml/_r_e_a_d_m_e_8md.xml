@@ -23,11 +23,11 @@
 <codeline></codeline>
 <codeline><highlight class="normal">##<sp/>Getting<sp/>Started</highlight></codeline>
 <codeline></codeline>
-<codeline><highlight class="normal">Want<sp/>to<sp/>get<sp/>started?<sp/>This<sp/>is<sp/>the<sp/>simplest<sp/>and<sp/>quickest<sp/>way:</highlight></codeline>
+<codeline><highlight class="normal">Want<sp/>to<sp/>get<sp/>started?<sp/>Browse<sp/>the<sp/>[example<sp/>notebooks](https://github.com/open-space-collective/open-space-toolkit-astrodynamics/tree/main/tutorials/python/notebooks),<sp/>or<sp/>clone<sp/>this<sp/>repository<sp/>and<sp/>run<sp/>them<sp/>locally<sp/>in<sp/>JupyterLab<sp/>(requires<sp/>Docker):</highlight></codeline>
 <codeline></codeline>
-<codeline><highlight class="normal">[![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/open-space-collective/open-space-toolkit/main?urlpath=lab/tree/notebooks)</highlight></codeline>
-<codeline></codeline>
-<codeline><highlight class="normal">*Nothing<sp/>to<sp/>download<sp/>or<sp/>install!<sp/>This<sp/>will<sp/>automatically<sp/>start<sp/>a<sp/>[JupyterLab](https://jupyterlab.readthedocs.io/en/stable/)<sp/>environment<sp/>in<sp/>your<sp/>browser<sp/>with<sp/>Open<sp/>Space<sp/>Toolkit<sp/>libraries<sp/>and<sp/>example<sp/>notebooks<sp/>ready<sp/>to<sp/>use.*</highlight></codeline>
+<codeline><highlight class="normal">```shell</highlight></codeline>
+<codeline><highlight class="normal">make<sp/>start-jupyter<sp/><sp/>#<sp/>then<sp/>open<sp/>http://localhost:9005/lab</highlight></codeline>
+<codeline><highlight class="normal">```</highlight></codeline>
 <codeline></codeline>
 <codeline><highlight class="normal">###<sp/>Alternatives</highlight></codeline>
 <codeline></codeline>
@@ -165,7 +165,7 @@
 <codeline><highlight class="normal">Tutorials<sp/>are<sp/>available<sp/>here:</highlight></codeline>
 <codeline></codeline>
 <codeline><highlight class="normal">-<sp/>C++<sp/>(in<sp/>progress)</highlight></codeline>
-<codeline><highlight class="normal">-<sp/>[Python](https://github.com/open-space-collective/open-space-toolkit/tree/main/notebooks)</highlight></codeline>
+<codeline><highlight class="normal">-<sp/>[Python](https://github.com/open-space-collective/open-space-toolkit-astrodynamics/tree/main/tutorials/python/notebooks)</highlight></codeline>
 <codeline></codeline>
 <codeline><highlight class="normal">##<sp/>Setup</highlight></codeline>
 <codeline></codeline>

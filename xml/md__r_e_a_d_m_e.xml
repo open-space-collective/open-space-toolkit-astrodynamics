@@ -21,10 +21,9 @@
 </para>
 <sect1 id="md__r_e_a_d_m_e_1autotoc_md1">
 <title>Getting Started</title>
-<para>Want to get started? This is the simplest and quickest way:</para>
-<para><ulink url="https://mybinder.org/v2/gh/open-space-collective/open-space-toolkit/main?urlpath=lab/tree/notebooks"><image type="html" name="badge_logo.svg" inline="yes"></image>
-</ulink></para>
-<para><emphasis>Nothing to download or install! This will automatically start a <ulink url="https://jupyterlab.readthedocs.io/en/stable/">JupyterLab</ulink> environment in your browser with Open Space Toolkit libraries and example notebooks ready to use.</emphasis></para>
+<para>Want to get started? Browse the <ulink url="https://github.com/open-space-collective/open-space-toolkit-astrodynamics/tree/main/tutorials/python/notebooks">example notebooks</ulink>, or clone this repository and run them locally in JupyterLab (requires Docker):</para>
+<para><programlisting filename=".shell"><codeline><highlight class="normal">make<sp/>start-jupyter<sp/><sp/>#<sp/>then<sp/>open<sp/>http://localhost:9005/lab</highlight></codeline>
+</programlisting></para>
 <sect2 id="md__r_e_a_d_m_e_1autotoc_md2">
 <title>Alternatives</title>
 <sect3 id="md__r_e_a_d_m_e_1autotoc_md3">
@@ -143,7 +142,7 @@
 <para>Tutorials are available here:</para>
 <para><itemizedlist>
 <listitem><para>C++ (in progress)</para>
-</listitem><listitem><para><ulink url="https://github.com/open-space-collective/open-space-toolkit/tree/main/notebooks">Python</ulink></para>
+</listitem><listitem><para><ulink url="https://github.com/open-space-collective/open-space-toolkit-astrodynamics/tree/main/tutorials/python/notebooks">Python</ulink></para>
 </listitem></itemizedlist>
 </para>
 </sect1>
