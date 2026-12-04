@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796247096288,
+  "lastUpdate": 1796396770028,
   "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
   "entries": {
     "Benchmark": [
@@ -264,6 +264,138 @@ window.BENCHMARK_DATA = {
             "value": 11.874435610815269,
             "unit": "us/iter",
             "extra": "iterations: 58954\ncpu: 11.873659531159548 us\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "35860220+alex-liang3@users.noreply.github.com",
+            "name": "Alex Liang",
+            "username": "alex-liang3"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "89479a1443a93ae8f37e566b7767a51f8d28d849",
+          "message": "fix: remove py.typed from stubs (#772)",
+          "timestamp": "2026-12-04T14:37:12Z",
+          "tree_id": "0ed5866440301a3ad2ca31efcc400486fa3333e2",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/89479a1443a93ae8f37e566b7767a51f8d28d849"
+        },
+        "date": 1796396768732,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 424350193.20000154,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 320633626.1000001 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 439.3320589999992,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 439.30327433333304 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1836.2568580000127,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1835.8837126666674 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 95.88367800000697,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 95.87448799999976 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 1924738398.2000089,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 1924590419.8999996 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 5024108255.900006,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5023871091.799998 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 5017739159.200016,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5017374203.100001 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 5013092497.299999,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5012651013.199996 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.5243487589998495,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.5243243799999959 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.7419123590000254,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.741742740000035 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.8934117290000358,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.8932444919999796 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 2.419413979999945,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.419203280999966 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 5.38589199799992,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 5.38540151600003 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 3.952145881999968,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 3.9517491139999947 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 3.9176343710000765,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 3.917151805000003 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 74.09967213300001,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 74.09279421800002 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.0186972420000302,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.018696100999989085 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 17.852975535014302,
+            "unit": "us/iter",
+            "extra": "iterations: 39158\ncpu: 17.851121558813066 us\nthreads: 1"
           }
         ]
       }
