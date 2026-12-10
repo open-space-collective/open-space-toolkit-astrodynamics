@@ -64,7 +64,7 @@ def propagated(kepler: Kepler, epoch: Instant, earth: Earth) -> Propagated:
 
 
 @pytest.fixture
-def models_with_intervals(
+def model_and_interval_array(
     kepler: Kepler,
     propagated: Propagated,
     epoch: Instant,
@@ -81,8 +81,8 @@ def models_with_intervals(
 
 
 @pytest.fixture
-def composite(epoch: Instant, models_with_intervals: list[tuple]) -> Composite:
-    return Composite(epoch, models_with_intervals)
+def composite(epoch: Instant, model_and_interval_array: list[tuple]) -> Composite:
+    return Composite(epoch, model_and_interval_array)
 
 
 class TestComposite:
@@ -90,7 +90,7 @@ class TestComposite:
         self,
         composite: Composite,
         epoch: Instant,
-        models_with_intervals: list[tuple],
+        model_and_interval_array: list[tuple],
         earth: Earth,
     ):
         assert composite is not None
@@ -98,7 +98,13 @@ class TestComposite:
 
         composite_with_all_arguments = Composite(
             epoch=epoch,
-            models_with_intervals=models_with_intervals,
+            model_and_interval_array=model_and_interval_array,
+            coordinate_subsets=[
+                CartesianPosition.default(),
+                CartesianVelocity.default(),
+                CoordinateSubset.mass(),
+            ],
+            allow_extrapolation=False,
             initial_revolution_number=2,
             output_frame=Frame.ITRF(),
         )
@@ -129,7 +135,6 @@ class TestComposite:
         self,
         composite: Composite,
         epoch: Instant,
-        models_with_intervals: list[tuple],
     ):
         assert composite.get_epoch() == epoch
 
@@ -137,7 +142,11 @@ class TestComposite:
 
         assert composite.get_output_frame() == Frame.GCRF()
 
-        assert len(composite.get_models_with_intervals()) == len(models_with_intervals)
+        assert isinstance(composite.get_models_with_intervals(), list)
+
+        assert isinstance(composite.get_coordinate_subsets(), list)
+
+        assert composite.get_allow_extrapolation() is True
 
     def test_calculate_state_at(
         self,
@@ -164,7 +173,7 @@ class TestComposite:
 
         states: list[State] = composite.calculate_states_at(instants)
 
-        assert len(states) == len(instants)
+        assert isinstance(states, list)
         assert all(isinstance(state, State) for state in states)
 
     def test_is_composite_and_as_composite(

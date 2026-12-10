@@ -1,8 +1,5 @@
 /// Apache License 2.0
 
-#include <algorithm>
-#include <optional>
-
 #include <OpenSpaceToolkit/Core/Error.hpp>
 #include <OpenSpaceToolkit/Core/Type/String.hpp>
 #include <OpenSpaceToolkit/Core/Utility.hpp>
@@ -12,7 +9,6 @@
 #include <OpenSpaceToolkit/Physics/Time/Duration.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp>
-#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset.hpp>
 
 namespace ostk
 {
@@ -31,56 +27,48 @@ using ostk::mathematics::object::VectorXd;
 
 using ostk::physics::time::Duration;
 
-using ostk::astrodynamics::trajectory::state::CoordinateSubset;
+namespace
+{
+
+const Shared<const Frame>& GetValidatedOutputFrame(const Shared<const Frame>& anOutputFrameSPtr)
+{
+    if (anOutputFrameSPtr == nullptr)
+    {
+        throw ostk::core::error::runtime::Undefined("Output frame");
+    }
+
+    return anOutputFrameSPtr;
+}
+
+}  // namespace
 
 Composite::Composite(
     const Instant& anEpoch,
-    const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelWithIntervalArray,
+    const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelSPtrAndIntervalArray,
+    const Array<Shared<const CoordinateSubset>>& aCoordinateSubsetArray,
+    bool allowExtrapolation,
     int anInitialRevolutionNumber,
     const Shared<const Frame>& anOutputFrameSPtr
 )
     : trajectory::orbit::Model(),
       epoch_(anEpoch),
-      modelsWithIntervals_(aModelWithIntervalArray),
-      initialRevolutionNumber_(anInitialRevolutionNumber),
-      outputFrameSPtr_(anOutputFrameSPtr)
+      modelSPtrAndIntervalArray_(aModelSPtrAndIntervalArray),
+      stateBuilder_(GetValidatedOutputFrame(anOutputFrameSPtr), aCoordinateSubsetArray),
+      allowExtrapolation_(allowExtrapolation),
+      initialRevolutionNumber_(anInitialRevolutionNumber)
 {
-    if (modelsWithIntervals_.isEmpty())
+    if (modelSPtrAndIntervalArray_.isEmpty())
     {
         throw ostk::core::error::RuntimeError("Composite orbit model requires at least one arc.");
     }
 
-    if (outputFrameSPtr_ == nullptr)
+    for (Index i = 0; i < modelSPtrAndIntervalArray_.getSize(); ++i)
     {
-        throw ostk::core::error::runtime::Undefined("Output frame");
-    }
+        const auto& [modelSPtr, interval] = modelSPtrAndIntervalArray_[i];
 
-    for (Index i = 0; i < modelsWithIntervals_.getSize(); ++i)
-    {
-        const auto& [model, interval] = modelsWithIntervals_[i];
-
-        if (model == nullptr)
+        if (modelSPtr == nullptr)
         {
             throw ostk::core::error::RuntimeError(String::Format("Model of arc {} cannot be null.", i));
-        }
-
-        for (Index j = 0; j < i; ++j)
-        {
-            const Interval& previousInterval = modelsWithIntervals_[j].second;
-
-            if (previousInterval.getStart() == interval.getStart())
-            {
-                throw ostk::core::error::RuntimeError(String::Format(
-                    "Arcs {} and {} have the same start instant: {}.", j, i, interval.getStart().toString()
-                ));
-            }
-
-            if (previousInterval.getEnd() == interval.getEnd())
-            {
-                throw ostk::core::error::RuntimeError(
-                    String::Format("Arcs {} and {} have the same end instant: {}.", j, i, interval.getEnd().toString())
-                );
-            }
         }
     }
 }
@@ -92,19 +80,20 @@ Composite* Composite::clone() const
 
 bool Composite::operator==(const Composite& aCompositeModel) const
 {
-    if ((epoch_ != aCompositeModel.epoch_) || (initialRevolutionNumber_ != aCompositeModel.initialRevolutionNumber_) ||
-        (*outputFrameSPtr_ != *aCompositeModel.outputFrameSPtr_) ||
-        (modelsWithIntervals_.getSize() != aCompositeModel.modelsWithIntervals_.getSize()))
+    if ((epoch_ != aCompositeModel.epoch_) || (allowExtrapolation_ != aCompositeModel.allowExtrapolation_) ||
+        (initialRevolutionNumber_ != aCompositeModel.initialRevolutionNumber_) ||
+        (stateBuilder_ != aCompositeModel.stateBuilder_) ||
+        (modelSPtrAndIntervalArray_.getSize() != aCompositeModel.modelSPtrAndIntervalArray_.getSize()))
     {
         return false;
     }
 
-    for (Index i = 0; i < modelsWithIntervals_.getSize(); ++i)
+    for (Index i = 0; i < modelSPtrAndIntervalArray_.getSize(); ++i)
     {
-        const auto& [model, interval] = modelsWithIntervals_[i];
-        const auto& [otherModel, otherInterval] = aCompositeModel.modelsWithIntervals_[i];
+        const auto& [modelSPtr, interval] = modelSPtrAndIntervalArray_[i];
+        const auto& [otherModelSPtr, otherInterval] = aCompositeModel.modelSPtrAndIntervalArray_[i];
 
-        if ((interval != otherInterval) || (*model != *otherModel))
+        if ((interval != otherInterval) || (*modelSPtr != *otherModelSPtr))
         {
             return false;
         }
@@ -120,12 +109,22 @@ bool Composite::operator!=(const Composite& aCompositeModel) const
 
 Array<Pair<Shared<const trajectory::orbit::Model>, Interval>> Composite::getModelsWithIntervals() const
 {
-    return modelsWithIntervals_;
+    return modelSPtrAndIntervalArray_;
+}
+
+Array<Shared<const CoordinateSubset>> Composite::getCoordinateSubsets() const
+{
+    return stateBuilder_.getCoordinateSubsets();
+}
+
+bool Composite::getAllowExtrapolation() const
+{
+    return allowExtrapolation_;
 }
 
 Shared<const Frame> Composite::getOutputFrame() const
 {
-    return outputFrameSPtr_;
+    return stateBuilder_.getFrame();
 }
 
 Instant Composite::getEpoch() const
@@ -140,58 +139,28 @@ int Composite::getRevolutionNumberAtEpoch() const
 
 State Composite::calculateStateAt(const Instant& anInstant) const
 {
-    const Array<Pair<Index, Real>> weights = this->calculateWeightsAt(anInstant);
+    const Array<Pair<Index, double>> weights = this->calculateNonZeroWeightsAt(anInstant);
 
     // Early exit when there is only one applicable arc
 
     if (weights.getSize() == 1)
     {
-        return modelsWithIntervals_[weights[0].first].first->calculateStateAt(anInstant).inFrame(outputFrameSPtr_);
+        return stateBuilder_.reduce(modelSPtrAndIntervalArray_[weights[0].first].first->calculateStateAt(anInstant));
     }
 
-    // States of the applicable arc models, expressed in the output frame
+    // Weighted average of the applicable arc model states, reduced to the coordinate subsets of the composite and
+    // expressed in the output frame (no weights are ever 0.0, see 'calculateNonZeroWeightsAt')
 
-    Array<State> states = Array<State>::Empty();
-    states.reserve(weights.getSize());
+    VectorXd coordinates = VectorXd::Zero(stateBuilder_.getSize());
 
     for (const auto& [arcIndex, weight] : weights)
     {
-        states.add(modelsWithIntervals_[arcIndex].first->calculateStateAt(anInstant).inFrame(outputFrameSPtr_));
+        const State state = modelSPtrAndIntervalArray_[arcIndex].first->calculateStateAt(anInstant);
+
+        coordinates += weight * stateBuilder_.reduce(state).getCoordinates();
     }
 
-    // Coordinate subsets common to all states, in the order of the first state
-
-    Array<Shared<const CoordinateSubset>> coordinateSubsets = Array<Shared<const CoordinateSubset>>::Empty();
-    Size coordinatesSize = 0;
-
-    for (const Shared<const CoordinateSubset>& coordinateSubsetSPtr : states.accessFirst().getCoordinateSubsets())
-    {
-        const bool isCommon = std::all_of(
-            states.begin(),
-            states.end(),
-            [&coordinateSubsetSPtr](const State& aState) -> bool
-            {
-                return aState.hasSubset(coordinateSubsetSPtr);
-            }
-        );
-
-        if (isCommon)
-        {
-            coordinateSubsets.add(coordinateSubsetSPtr);
-            coordinatesSize += coordinateSubsetSPtr->getSize();
-        }
-    }
-
-    // Weighted average of the coordinates
-
-    VectorXd coordinates = VectorXd::Zero(coordinatesSize);
-
-    for (Index i = 0; i < states.getSize(); ++i)
-    {
-        coordinates += static_cast<double>(weights[i].second) * states[i].extractCoordinates(coordinateSubsets);
-    }
-
-    return {anInstant, coordinates, outputFrameSPtr_, coordinateSubsets};
+    return stateBuilder_.build(anInstant, coordinates);
 }
 
 void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const
@@ -199,18 +168,27 @@ void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const
     displayDecorator ? ostk::core::utils::Print::Header(anOutputStream, "Composite") : void();
 
     ostk::core::utils::Print::Line(anOutputStream) << "Epoch:" << epoch_.toString();
+    ostk::core::utils::Print::Line(anOutputStream)
+        << "Allow extrapolation:" << (allowExtrapolation_ ? "True" : "False");
     ostk::core::utils::Print::Line(anOutputStream) << "Revolution number at epoch:" << initialRevolutionNumber_;
-    ostk::core::utils::Print::Line(anOutputStream) << "Output frame:" << outputFrameSPtr_->getName();
+    ostk::core::utils::Print::Line(anOutputStream) << "Output frame:" << stateBuilder_.getFrame()->getName();
 
-    for (Index i = 0; i < modelsWithIntervals_.getSize(); ++i)
+    ostk::core::utils::Print::Separator(anOutputStream, "Coordinate subsets");
+
+    for (const Shared<const CoordinateSubset>& coordinateSubsetSPtr : stateBuilder_.getCoordinateSubsets())
     {
-        const auto& [model, interval] = modelsWithIntervals_[i];
+        ostk::core::utils::Print::Line(anOutputStream) << coordinateSubsetSPtr->getName();
+    }
+
+    for (Index i = 0; i < modelSPtrAndIntervalArray_.getSize(); ++i)
+    {
+        const auto& [modelSPtr, interval] = modelSPtrAndIntervalArray_[i];
 
         ostk::core::utils::Print::Separator(anOutputStream, String::Format("Arc {}", i));
 
         ostk::core::utils::Print::Line(anOutputStream) << "Interval:" << interval.toString();
 
-        model->print(anOutputStream, false);
+        modelSPtr->print(anOutputStream, false);
     }
 
     displayDecorator ? ostk::core::utils::Print::Footer(anOutputStream) : void();
@@ -228,15 +206,15 @@ bool Composite::operator!=(const trajectory::Model& aModel) const
     return !((*this) == aModel);
 }
 
-Array<Pair<Index, Real>> Composite::calculateWeightsAt(const Instant& anInstant) const
+Array<Pair<Index, double>> Composite::calculateNonZeroWeightsAt(const Instant& anInstant) const
 {
     // Arcs containing the instant are weighted equally
 
     Array<Index> containingArcIndices = Array<Index>::Empty();
 
-    for (Index i = 0; i < modelsWithIntervals_.getSize(); ++i)
+    for (Index i = 0; i < modelSPtrAndIntervalArray_.getSize(); ++i)
     {
-        if (modelsWithIntervals_[i].second.contains(anInstant))
+        if (modelSPtrAndIntervalArray_[i].second.contains(anInstant))
         {
             containingArcIndices.add(i);
         }
@@ -244,74 +222,121 @@ Array<Pair<Index, Real>> Composite::calculateWeightsAt(const Instant& anInstant)
 
     if (!containingArcIndices.isEmpty())
     {
-        const Real weight = 1.0 / static_cast<double>(containingArcIndices.getSize());
+        const double weight = 1.0 / static_cast<double>(containingArcIndices.getSize());
 
-        Array<Pair<Index, Real>> weights = Array<Pair<Index, Real>>::Empty();
+        Array<Pair<Index, double>> weights = Array<Pair<Index, double>>::Empty();
 
         for (const Index arcIndex : containingArcIndices)
         {
-            weights.add(Pair<Index, Real>(arcIndex, weight));
+            weights.add(Pair<Index, double>(arcIndex, weight));
         }
 
         return weights;
     }
 
-    // Otherwise, find the closest arc ending before the instant (left neighbor) and the closest arc starting after the
-    // instant (right neighbor)
-
-    std::optional<Index> leftNeighborIndex = std::nullopt;
-    std::optional<Index> rightNeighborIndex = std::nullopt;
-    Duration distanceToLeftNeighbor = Duration::Zero();
-    Duration distanceToRightNeighbor = Duration::Zero();
-
-    for (Index i = 0; i < modelsWithIntervals_.getSize(); ++i)
+    if (!allowExtrapolation_)
     {
-        const Interval& interval = modelsWithIntervals_[i].second;
+        throw ostk::core::error::RuntimeError(String::Format(
+            "Instant {} is not contained in any arc and extrapolation is not allowed.", anInstant.toString()
+        ));
+    }
+
+    // Otherwise, find the closest arcs ending before the instant (left neighbors) and the closest arcs starting after
+    // the instant (right neighbors). Arcs tied at the same distance are all neighbors.
+
+    Array<Index> leftNeighborIndices = Array<Index>::Empty();
+    Array<Index> rightNeighborIndices = Array<Index>::Empty();
+    Duration distanceToLeftNeighbors = Duration::Zero();
+    Duration distanceToRightNeighbors = Duration::Zero();
+
+    for (Index i = 0; i < modelSPtrAndIntervalArray_.getSize(); ++i)
+    {
+        const Interval& interval = modelSPtrAndIntervalArray_[i].second;
 
         if (interval.getEnd() <= anInstant)
         {
             const Duration distance = anInstant - interval.getEnd();
 
-            if (!leftNeighborIndex.has_value() || (distance < distanceToLeftNeighbor))
+            if (leftNeighborIndices.isEmpty() || (distance < distanceToLeftNeighbors))
             {
-                leftNeighborIndex = i;
-                distanceToLeftNeighbor = distance;
+                leftNeighborIndices = {i};
+                distanceToLeftNeighbors = distance;
+            }
+            else if (distance == distanceToLeftNeighbors)
+            {
+                leftNeighborIndices.add(i);
             }
         }
         else if (interval.getStart() >= anInstant)
         {
             const Duration distance = interval.getStart() - anInstant;
 
-            if (!rightNeighborIndex.has_value() || (distance < distanceToRightNeighbor))
+            if (rightNeighborIndices.isEmpty() || (distance < distanceToRightNeighbors))
             {
-                rightNeighborIndex = i;
-                distanceToRightNeighbor = distance;
+                rightNeighborIndices = {i};
+                distanceToRightNeighbors = distance;
+            }
+            else if (distance == distanceToRightNeighbors)
+            {
+                rightNeighborIndices.add(i);
             }
         }
     }
 
-    // Instant is before the first arc
-    if (!leftNeighborIndex.has_value())
+    // The weight of each side is split equally between the arcs on that side
+
+    double leftWeight = 0.0;
+    double rightWeight = 0.0;
+
+    if (leftNeighborIndices.isEmpty())
     {
-        return {Pair<Index, Real>(rightNeighborIndex.value(), 1.0)};
+        // Instant is before the first arcs
+        rightWeight = 1.0;
+    }
+    else if (rightNeighborIndices.isEmpty())
+    {
+        // Instant is after the last arcs
+        leftWeight = 1.0;
+    }
+    else if ((distanceToLeftNeighbors == Duration::Zero()) && (distanceToRightNeighbors == Duration::Zero()))
+    {
+        // Instant is on the bounds of both sides (e.g. between contiguous open intervals): both sides are weighted
+        // equally
+        leftWeight = 0.5;
+        rightWeight = 0.5;
+    }
+    else
+    {
+        // Instant is in a gap between arcs: the closer side gets the larger weight
+
+        const double leftDistanceInSeconds = distanceToLeftNeighbors.inSeconds();
+        const double rightDistanceInSeconds = distanceToRightNeighbors.inSeconds();
+        const double totalDistanceInSeconds = leftDistanceInSeconds + rightDistanceInSeconds;
+
+        leftWeight = rightDistanceInSeconds / totalDistanceInSeconds;
+        rightWeight = leftDistanceInSeconds / totalDistanceInSeconds;
     }
 
-    // Instant is after the last arc
-    if (!rightNeighborIndex.has_value())
+    Array<Pair<Index, double>> weights = Array<Pair<Index, double>>::Empty();
+
+    if (leftWeight > 0.0)
     {
-        return {Pair<Index, Real>(leftNeighborIndex.value(), 1.0)};
+        for (const Index arcIndex : leftNeighborIndices)
+        {
+            weights.add(Pair<Index, double>(arcIndex, leftWeight / static_cast<double>(leftNeighborIndices.getSize())));
+        }
     }
 
-    // Instant is in a gap between two arcs: the closer arc gets the larger weight
+    if (rightWeight > 0.0)
+    {
+        for (const Index arcIndex : rightNeighborIndices)
+        {
+            weights.add(Pair<Index, double>(arcIndex, rightWeight / static_cast<double>(rightNeighborIndices.getSize()))
+            );
+        }
+    }
 
-    const double leftDistanceInSeconds = distanceToLeftNeighbor.inSeconds();
-    const double rightDistanceInSeconds = distanceToRightNeighbor.inSeconds();
-    const double totalDistanceInSeconds = leftDistanceInSeconds + rightDistanceInSeconds;
-
-    return {
-        Pair<Index, Real>(leftNeighborIndex.value(), rightDistanceInSeconds / totalDistanceInSeconds),
-        Pair<Index, Real>(rightNeighborIndex.value(), leftDistanceInSeconds / totalDistanceInSeconds),
-    };
+    return weights;
 }
 
 }  // namespace model

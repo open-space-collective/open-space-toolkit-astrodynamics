@@ -167,34 +167,49 @@ class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite : public :
 
     const Instant referenceInstant_ = Instant::J2000();
 
-    const Shared<const Model> model1_ = CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_);
-    const Shared<const Model> model2_ = CreateKeplerModel(Length::Kilometers(7001.0), referenceInstant_);
-    const Shared<const Model> model3_ = CreatePropagatedModel(Length::Kilometers(7002.0), referenceInstant_, 190.0);
-    const Shared<const Model> model4_ =
+    const Shared<const Model> model0_ = CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_);
+    const Shared<const Model> model1_ = CreateKeplerModel(Length::Kilometers(7001.0), referenceInstant_);
+    const Shared<const Model> model2_ = CreatePropagatedModel(Length::Kilometers(7002.0), referenceInstant_, 190.0);
+    const Shared<const Model> model3_ =
         CreatePropagatedModel(Length::Kilometers(7003.0), referenceInstant_, 200.0, 4.0, 2.2);
+    const Shared<const Model> model4_ =
+        CreatePropagatedModel(Length::Kilometers(7004.0), referenceInstant_, 210.0, 1.0, 5.0);
 
-    const Interval interval1_ = Interval::Closed(referenceInstant_, referenceInstant_ + Duration::Hours(1.0));
-    const Interval interval2_ =
+    const Interval interval0_ = Interval::Closed(referenceInstant_, referenceInstant_ + Duration::Hours(1.0));
+    const Interval interval1_ =
         Interval::Closed(referenceInstant_ + Duration::Minutes(20.0), referenceInstant_ + Duration::Minutes(80.0));
-    const Interval interval3_ =
+    const Interval interval2_ =
         Interval::Closed(referenceInstant_ + Duration::Minutes(40.0), referenceInstant_ + Duration::Minutes(100.0));
-    const Interval interval4_ =
+    const Interval interval3_ =
         Interval::Closed(referenceInstant_ + Duration::Hours(2.0), referenceInstant_ + Duration::Hours(3.0));
 
-    const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals_ = {
+    const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray_ = {
+        {model0_, interval0_},
         {model1_, interval1_},
         {model2_, interval2_},
         {model3_, interval3_},
-        {model4_, interval4_},
+        {model4_, interval3_},
     };
 
-    const Composite composite_ = {referenceInstant_, modelsWithIntervals_, 1, Frame::ITRF()};
+    const Array<Shared<const CoordinateSubset>> coordinateSubsets_ = {
+        CartesianPosition::Default(),
+        CartesianVelocity::Default(),
+    };
+
+    const Composite composite_ = {
+        referenceInstant_,
+        modelSPtrAndIntervalArray_,
+        coordinateSubsets_,
+        true,
+        1,
+        Frame::ITRF(),
+    };
 };
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Constructor)
 {
     {
-        EXPECT_NO_THROW(Composite(referenceInstant_, modelsWithIntervals_));
+        EXPECT_NO_THROW(Composite(referenceInstant_, modelSPtrAndIntervalArray_));
     }
 
     // No models
@@ -210,52 +225,16 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
         );
     }
 
-    // Two arcs with the same start instant
-    {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
-            {model1_, interval1_},
-            {model2_, Interval::Closed(interval1_.getStart(), interval1_.getEnd() + Duration::Minutes(10.0))},
-        };
-
-        EXPECT_THROW(
-            try {
-                Composite(referenceInstant_, modelsWithIntervals);
-            } catch (const ostk::core::error::RuntimeError& e) {
-                EXPECT_NE(e.getMessage().find("same start instant"), std::string::npos);
-                throw;
-            },
-            ostk::core::error::RuntimeError
-        );
-    }
-
-    // Two arcs with the same end instant
-    {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
-            {model1_, interval1_},
-            {model2_, Interval::Closed(interval1_.getStart() + Duration::Minutes(10.0), interval1_.getEnd())},
-        };
-
-        EXPECT_THROW(
-            try {
-                Composite(referenceInstant_, modelsWithIntervals);
-            } catch (const ostk::core::error::RuntimeError& e) {
-                EXPECT_NE(e.getMessage().find("same end instant"), std::string::npos);
-                throw;
-            },
-            ostk::core::error::RuntimeError
-        );
-    }
-
     // Null model
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
-            {model1_, interval1_},
-            {nullptr, interval2_},
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
+            {nullptr, interval1_},
         };
 
         EXPECT_THROW(
             try {
-                Composite(referenceInstant_, modelsWithIntervals);
+                Composite(referenceInstant_, modelSPtrAndIntervalArray);
             } catch (const ostk::core::error::RuntimeError& e) {
                 EXPECT_NE(e.getMessage().find("cannot be null"), std::string::npos);
                 throw;
@@ -268,7 +247,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
     {
         EXPECT_THROW(
             try {
-                Composite(referenceInstant_, modelsWithIntervals_, 1, nullptr);
+                Composite(referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, true, 1, nullptr);
             } catch (const ostk::core::error::runtime::Undefined& e) {
                 EXPECT_NE(e.getMessage().find("Output frame"), std::string::npos);
                 throw;
@@ -286,11 +265,11 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
     }
 
     // Same arguments as the fixture, with the default output frame (GCRF)
-    const Composite gcrfComposite = {referenceInstant_, modelsWithIntervals_};
+    const Composite gcrfComposite = {referenceInstant_, modelSPtrAndIntervalArray_};
 
     // Same arguments
     {
-        const Composite composite = {referenceInstant_, modelsWithIntervals_};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_};
 
         EXPECT_TRUE(gcrfComposite == composite);
         EXPECT_FALSE(gcrfComposite != composite);
@@ -298,14 +277,15 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Distinct but equal model instances
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
-            {CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_), interval1_},
-            {CreateKeplerModel(Length::Kilometers(7001.0), referenceInstant_), interval2_},
-            {CreatePropagatedModel(Length::Kilometers(7002.0), referenceInstant_, 190.0), interval3_},
-            {CreatePropagatedModel(Length::Kilometers(7003.0), referenceInstant_, 200.0, 4.0, 2.2), interval4_},
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_), interval0_},
+            {CreateKeplerModel(Length::Kilometers(7001.0), referenceInstant_), interval1_},
+            {CreatePropagatedModel(Length::Kilometers(7002.0), referenceInstant_, 190.0), interval2_},
+            {CreatePropagatedModel(Length::Kilometers(7003.0), referenceInstant_, 200.0, 4.0, 2.2), interval3_},
+            {CreatePropagatedModel(Length::Kilometers(7004.0), referenceInstant_, 210.0, 1.0, 5.0), interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelsWithIntervals};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
 
         EXPECT_TRUE(gcrfComposite == composite);
         EXPECT_FALSE(gcrfComposite != composite);
@@ -313,7 +293,27 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different epoch
     {
-        const Composite composite = {referenceInstant_ + Duration::Minutes(1.0), modelsWithIntervals_};
+        const Composite composite = {referenceInstant_ + Duration::Minutes(1.0), modelSPtrAndIntervalArray_};
+
+        EXPECT_FALSE(gcrfComposite == composite);
+        EXPECT_TRUE(gcrfComposite != composite);
+    }
+
+    // Different coordinate subsets
+    {
+        const Composite composite = {
+            referenceInstant_,
+            modelSPtrAndIntervalArray_,
+            {CartesianPosition::Default(), CartesianVelocity::Default(), CoordinateSubset::Mass()},
+        };
+
+        EXPECT_FALSE(gcrfComposite == composite);
+        EXPECT_TRUE(gcrfComposite != composite);
+    }
+
+    // Different extrapolation flag
+    {
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, false};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -321,7 +321,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different revolution number at epoch
     {
-        const Composite composite = {referenceInstant_, modelsWithIntervals_, 2};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, true, 2};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -335,13 +335,13 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different number of arcs
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
             {model1_, interval1_},
             {model2_, interval2_},
-            {model3_, interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelsWithIntervals};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -349,14 +349,15 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different model for an arc
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
             {model1_, interval1_},
             {model2_, interval2_},
-            {model3_, interval3_},
-            {model1_, interval4_},
+            {model0_, interval3_},
+            {model4_, interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelsWithIntervals};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -364,14 +365,15 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different interval for an arc
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
             {model1_, interval1_},
             {model2_, interval2_},
-            {model3_, interval3_},
-            {model4_, Interval::Closed(interval4_.getStart(), interval4_.getEnd() + Duration::Minutes(10.0))},
+            {model3_, Interval::Closed(interval3_.getStart(), interval3_.getEnd() + Duration::Minutes(10.0))},
+            {model4_, interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelsWithIntervals};
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -419,6 +421,14 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Getters)
     }
 
     {
+        EXPECT_EQ(composite_.getCoordinateSubsets(), coordinateSubsets_);
+    }
+
+    {
+        EXPECT_TRUE(composite_.getAllowExtrapolation());
+    }
+
+    {
         EXPECT_EQ(composite_.getRevolutionNumberAtEpoch(), 1);
     }
 
@@ -427,14 +437,415 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Getters)
     }
 
     {
-        const Array<Pair<Shared<const Model>, Interval>> modelsWithIntervals = composite_.getModelsWithIntervals();
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray =
+            composite_.getModelsWithIntervals();
 
-        ASSERT_EQ(modelsWithIntervals.getSize(), modelsWithIntervals_.getSize());
+        ASSERT_EQ(modelSPtrAndIntervalArray.getSize(), modelSPtrAndIntervalArray_.getSize());
 
-        for (Size i = 0; i < modelsWithIntervals.getSize(); ++i)
+        for (Size i = 0; i < modelSPtrAndIntervalArray.getSize(); ++i)
         {
-            EXPECT_EQ(modelsWithIntervals[i].first, modelsWithIntervals_[i].first);
-            EXPECT_EQ(modelsWithIntervals[i].second, modelsWithIntervals_[i].second);
+            EXPECT_EQ(modelSPtrAndIntervalArray[i].first, modelSPtrAndIntervalArray_[i].first);
+            EXPECT_EQ(modelSPtrAndIntervalArray[i].second, modelSPtrAndIntervalArray_[i].second);
+        }
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, CalculateStateAt)
+{
+    // Two propagated arcs over the same interval: one with mass only, one with mass, surface area and drag coefficient
+    const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+        {model2_, interval0_},
+        {model3_, interval0_},
+    };
+
+    const Instant instant = referenceInstant_ + Duration::Minutes(10.0);
+
+    // Coordinate subsets provided by both arcs, with an output frame (ITRF) different from the arcs' frame (GCRF)
+    {
+        const Array<Shared<const CoordinateSubset>> coordinateSubsets = {
+            CartesianPosition::Default(),
+            CartesianVelocity::Default(),
+            CoordinateSubset::Mass(),
+        };
+
+        const Composite composite = {
+            referenceInstant_,
+            modelSPtrAndIntervalArray,
+            coordinateSubsets,
+            true,
+            1,
+            Frame::ITRF(),
+        };
+
+        const State state = composite.calculateStateAt(instant);
+
+        EXPECT_EQ(state.getInstant(), instant);
+        EXPECT_EQ(*state.getFrame(), *Frame::ITRF());
+
+        ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets);
+
+        for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets)
+        {
+            // Both arcs contain the instant, so they are weighted equally
+            const VectorXd expectedCoordinates = 0.5 * model2_->calculateStateAt(instant)
+                                                           .inFrame(composite.getOutputFrame())
+                                                           .extractCoordinate(coordinateSubset) +
+                                                 0.5 * model3_->calculateStateAt(instant)
+                                                           .inFrame(composite.getOutputFrame())
+                                                           .extractCoordinate(coordinateSubset);
+
+            EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+        }
+    }
+
+    // Coordinate subset not provided by one of the arcs
+    {
+        const Array<Shared<const CoordinateSubset>> coordinateSubsets = {
+            CartesianPosition::Default(),
+            CartesianVelocity::Default(),
+            CoordinateSubset::Mass(),
+            CoordinateSubset::DragCoefficient(),
+        };
+
+        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray, coordinateSubsets};
+
+        EXPECT_THROW(
+            try { composite.calculateStateAt(instant); } catch (const ostk::core::error::RuntimeError& e) {
+                EXPECT_NE(e.getMessage().find("Missing CoordinateSubset"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+
+    // Open interval, calculate state at the bounds
+    {
+        const Interval openInterval = Interval::Open(interval1_.getStart(), interval1_.getEnd());
+
+        const Array<Pair<Shared<const Model>, Interval>> openModelSPtrAndIntervalArray = {
+            {model1_, openInterval},
+        };
+
+        const Composite compositeWithExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            true,
+        };
+
+        const Composite compositeWithoutExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            false,
+        };
+
+        for (const Instant& boundInstant : {openInterval.getStart(), openInterval.getEnd()})
+        {
+            const State state = compositeWithExtrapolation.calculateStateAt(boundInstant);
+
+            EXPECT_EQ(state.getInstant(), boundInstant);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            const State expectedState =
+                model1_->calculateStateAt(boundInstant).inFrame(compositeWithExtrapolation.getOutputFrame());
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset)
+                                .isApprox(expectedState.extractCoordinate(coordinateSubset), 1e-9));
+            }
+
+            EXPECT_THROW(
+                try {
+                    compositeWithoutExtrapolation.calculateStateAt(boundInstant);
+                } catch (const ostk::core::error::RuntimeError& e) {
+                    EXPECT_NE(e.getMessage().find("extrapolation is not allowed"), std::string::npos);
+                    throw;
+                },
+                ostk::core::error::RuntimeError
+            );
+        }
+    }
+
+    // Contiguous closed and open interval, calculate state at the bounds
+    {
+        const Instant t0 = referenceInstant_;
+        const Instant t1 = referenceInstant_ + Duration::Minutes(20.0);
+        const Instant t2 = referenceInstant_ + Duration::Minutes(40.0);
+        const Instant t3 = referenceInstant_ + Duration::Minutes(60.0);
+
+        const Composite composite = {
+            referenceInstant_,
+            {
+                {model1_, Interval::Closed(t0, t1)},
+                {model2_, Interval::Open(t1, t2)},
+                {model3_, Interval::Closed(t2, t3)},
+            },
+            coordinateSubsets_,
+        };
+
+        const Array<Pair<Instant, Shared<const Model>>> instantsAndExpectedModels = {
+            {t0, model1_},
+            {t2, model3_},
+        };
+
+        for (const auto& [boundInstant, expectedModelSPtr] : instantsAndExpectedModels)
+        {
+            const State state = composite.calculateStateAt(boundInstant);
+
+            EXPECT_EQ(state.getInstant(), boundInstant);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            const State expectedState =
+                expectedModelSPtr->calculateStateAt(boundInstant).inFrame(composite.getOutputFrame());
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset)
+                                .isApprox(expectedState.extractCoordinate(coordinateSubset), 1e-9));
+            }
+        }
+    }
+
+    // Contiguous open intervals, state in-between them
+    {
+        const Instant t0 = referenceInstant_;
+        const Instant t1 = referenceInstant_ + Duration::Minutes(20.0);
+        const Instant t2 = referenceInstant_ + Duration::Minutes(40.0);
+
+        const Array<Pair<Shared<const Model>, Interval>> openModelSPtrAndIntervalArray = {
+            {model1_, Interval::Open(t0, t1)},
+            {model2_, Interval::Open(t1, t2)},
+        };
+
+        const Composite compositeWithExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            true,
+        };
+
+        const Composite compositeWithoutExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            false,
+        };
+
+        // t1 is contained in neither arc, and both arcs are at a zero distance from it, so they are weighted equally
+        {
+            const State state = compositeWithExtrapolation.calculateStateAt(t1);
+
+            EXPECT_EQ(state.getInstant(), t1);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                const VectorXd expectedCoordinates = 0.5 * model1_->calculateStateAt(t1)
+                                                               .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                               .extractCoordinate(coordinateSubset) +
+                                                     0.5 * model2_->calculateStateAt(t1)
+                                                               .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                               .extractCoordinate(coordinateSubset);
+
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+            }
+        }
+
+        {
+            EXPECT_THROW(
+                try {
+                    compositeWithoutExtrapolation.calculateStateAt(t1);
+                } catch (const ostk::core::error::RuntimeError& e) {
+                    EXPECT_NE(e.getMessage().find("extrapolation is not allowed"), std::string::npos);
+                    throw;
+                },
+                ostk::core::error::RuntimeError
+            );
+        }
+    }
+
+    // Contiguous open intervals, state in-between them (2 neighbors to the left, one to the right)
+    {
+        const Instant t0 = referenceInstant_;
+        const Instant t1 = referenceInstant_ + Duration::Minutes(20.0);
+        const Instant t2 = referenceInstant_ + Duration::Minutes(40.0);
+
+        const Array<Pair<Shared<const Model>, Interval>> openModelSPtrAndIntervalArray = {
+            {model1_, Interval::Open(t0, t1)},
+            {model2_, Interval::Open(t0, t1)},
+            {model3_, Interval::Open(t1, t2)},
+        };
+
+        const Composite compositeWithExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            true,
+        };
+
+        const Composite compositeWithoutExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            false,
+        };
+
+        // t1 is contained in no arc, and both sides are at a zero distance from it, so they are weighted equally: the
+        // weight of the left side is shared between its two neighbors
+        {
+            const State state = compositeWithExtrapolation.calculateStateAt(t1);
+
+            EXPECT_EQ(state.getInstant(), t1);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                const VectorXd expectedCoordinates = 0.25 * model1_->calculateStateAt(t1)
+                                                                .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                                .extractCoordinate(coordinateSubset) +
+                                                     0.25 * model2_->calculateStateAt(t1)
+                                                                .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                                .extractCoordinate(coordinateSubset) +
+                                                     0.5 * model3_->calculateStateAt(t1)
+                                                               .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                               .extractCoordinate(coordinateSubset);
+
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+            }
+        }
+
+        {
+            EXPECT_THROW(
+                try {
+                    compositeWithoutExtrapolation.calculateStateAt(t1);
+                } catch (const ostk::core::error::RuntimeError& e) {
+                    EXPECT_NE(e.getMessage().find("extrapolation is not allowed"), std::string::npos);
+                    throw;
+                },
+                ostk::core::error::RuntimeError
+            );
+        }
+    }
+
+    // Contiguous open intervals, state in-between them (1 neighbor to the left, 2 neighbors to the right)
+    {
+        const Instant t0 = referenceInstant_;
+        const Instant t1 = referenceInstant_ + Duration::Minutes(20.0);
+        const Instant t2 = referenceInstant_ + Duration::Minutes(40.0);
+
+        const Array<Pair<Shared<const Model>, Interval>> openModelSPtrAndIntervalArray = {
+            {model1_, Interval::Open(t0, t1)},
+            {model2_, Interval::Open(t1, t2)},
+            {model3_, Interval::Open(t1, t2)},
+        };
+
+        const Composite compositeWithExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            true,
+        };
+
+        const Composite compositeWithoutExtrapolation = {
+            referenceInstant_,
+            openModelSPtrAndIntervalArray,
+            coordinateSubsets_,
+            false,
+        };
+
+        // t1 is contained in no arc, and both sides are at a zero distance from it, so they are weighted equally: the
+        // weight of the right side is shared between its two neighbors
+        {
+            const State state = compositeWithExtrapolation.calculateStateAt(t1);
+
+            EXPECT_EQ(state.getInstant(), t1);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                const VectorXd expectedCoordinates = 0.5 * model1_->calculateStateAt(t1)
+                                                               .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                               .extractCoordinate(coordinateSubset) +
+                                                     0.25 * model2_->calculateStateAt(t1)
+                                                                .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                                .extractCoordinate(coordinateSubset) +
+                                                     0.25 * model3_->calculateStateAt(t1)
+                                                                .inFrame(compositeWithExtrapolation.getOutputFrame())
+                                                                .extractCoordinate(coordinateSubset);
+
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+            }
+        }
+
+        {
+            EXPECT_THROW(
+                try {
+                    compositeWithoutExtrapolation.calculateStateAt(t1);
+                } catch (const ostk::core::error::RuntimeError& e) {
+                    EXPECT_NE(e.getMessage().find("extrapolation is not allowed"), std::string::npos);
+                    throw;
+                },
+                ostk::core::error::RuntimeError
+            );
+        }
+    }
+
+    // Gaps between closed and open intervals
+    {
+        const Instant t0 = referenceInstant_;
+        const Instant t1 = referenceInstant_ + Duration::Minutes(20.0);
+        const Instant t2 = referenceInstant_ + Duration::Minutes(40.0);
+        const Instant t3 = referenceInstant_ + Duration::Minutes(60.0);
+        const Instant t4 = referenceInstant_ + Duration::Minutes(80.0);
+        const Instant t5 = referenceInstant_ + Duration::Minutes(100.0);
+
+        const Composite composite = {
+            referenceInstant_,
+            {
+                {model1_, Interval::Closed(t0, t1)},
+                {model2_, Interval::Open(t2, t3)},
+                {model3_, Interval::Closed(t4, t5)},
+            },
+            coordinateSubsets_,
+            true,
+        };
+
+        // Instants, each with the expected models and their weights
+        const Array<Pair<Instant, Array<Pair<Shared<const Model>, double>>>> instantsAndExpectedModelWeights = {
+            {t1, {{model1_, 1.0}}},
+            {t1 + (t2 - t1) * 0.25, {{model1_, 0.75}, {model2_, 0.25}}},
+            {t3 + (t4 - t3) * 0.25, {{model2_, 0.75}, {model3_, 0.25}}},
+            {t4, {{model3_, 1.0}}},
+        };
+
+        for (const auto& [testInstant, expectedModelWeights] : instantsAndExpectedModelWeights)
+        {
+            const State state = composite.calculateStateAt(testInstant);
+
+            EXPECT_EQ(state.getInstant(), testInstant);
+
+            ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+            for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+            {
+                VectorXd expectedCoordinates = VectorXd::Zero(coordinateSubset->getSize());
+
+                for (const auto& [expectedModelSPtr, weight] : expectedModelWeights)
+                {
+                    expectedCoordinates += weight * expectedModelSPtr->calculateStateAt(testInstant)
+                                                        .inFrame(composite.getOutputFrame())
+                                                        .extractCoordinate(coordinateSubset);
+                }
+
+                EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+            }
         }
     }
 }
@@ -444,7 +855,7 @@ struct CalculateStateAtTestParams
     String description;
     Duration durationFromReferenceInstant;
     Array<Pair<Index, double>> expectedArcWeights;  // Index of the arc in the fixture, and its weight
-    Array<Shared<const CoordinateSubset>> expectedCoordinateSubsets;
+    bool shouldErrorIfExtrapolationIsNotAllowed;
 };
 
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite_CalculateStateAt_Parameterized
@@ -462,41 +873,35 @@ INSTANTIATE_TEST_SUITE_P(
             "BeforeFirstArc",
             Duration::Minutes(-10.0),
             {{0, 1.0}},
-            {CartesianPosition::Default(), CartesianVelocity::Default()},
+            true,
         },
         // State belonging to a single arc
         CalculateStateAtTestParams {
             "WithinSingleArc",
             Duration::Minutes(10.0),
             {{0, 1.0}},
-            {CartesianPosition::Default(), CartesianVelocity::Default()},
+            false,
         },
         // State belonging to multiple arcs
         CalculateStateAtTestParams {
             "WithinMultipleArcs",
             Duration::Minutes(45.0),
             {{0, 1.0 / 3.0}, {1, 1.0 / 3.0}, {2, 1.0 / 3.0}},
-            {CartesianPosition::Default(), CartesianVelocity::Default()},
+            false,
         },
-        // State in-between arcs: 5 min after the end of arc 3, 15 min before the start of arc 4
+        // State in-between arcs: 5 min after the end of arc 2, 15 min before the start of arcs 3 and 4
         CalculateStateAtTestParams {
             "BetweenArcs",
             Duration::Minutes(105.0),
-            {{2, 0.75}, {3, 0.25}},
-            {CartesianPosition::Default(), CartesianVelocity::Default(), CoordinateSubset::Mass()},
+            {{2, 0.75}, {3, 0.125}, {4, 0.125}},
+            true,
         },
-        // State after the last arc
+        // State after the last arcs: 30 min after the end of arcs 3 and 4
         CalculateStateAtTestParams {
             "AfterLastArc",
             Duration::Hours(3.5),
-            {{3, 1.0}},
-            {
-                CartesianPosition::Default(),
-                CartesianVelocity::Default(),
-                CoordinateSubset::Mass(),
-                CoordinateSubset::SurfaceArea(),
-                CoordinateSubset::DragCoefficient(),
-            },
+            {{3, 0.5}, {4, 0.5}},
+            true,
         }
     ),
     [](const ::testing::TestParamInfo<CalculateStateAtTestParams>& paramInfo)
@@ -510,42 +915,76 @@ TEST_P(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite_Calculate
     const auto params = GetParam();
 
     // Arcs are deliberately provided out of order: the composite must not depend on the order of its arcs
-    const Composite composite = {
+    const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+        modelSPtrAndIntervalArray_[2],
+        modelSPtrAndIntervalArray_[0],
+        modelSPtrAndIntervalArray_[4],
+        modelSPtrAndIntervalArray_[3],
+        modelSPtrAndIntervalArray_[1],
+    };
+
+    const Composite compositeWithExtrapolation = {
         referenceInstant_,
-        {
-            modelsWithIntervals_[2],
-            modelsWithIntervals_[0],
-            modelsWithIntervals_[3],
-            modelsWithIntervals_[1],
-        },
+        modelSPtrAndIntervalArray,
+        coordinateSubsets_,
+        true,
+        composite_.getRevolutionNumberAtEpoch(),
+        composite_.getOutputFrame(),
+    };
+
+    const Composite compositeWithoutExtrapolation = {
+        referenceInstant_,
+        modelSPtrAndIntervalArray,
+        coordinateSubsets_,
+        false,
         composite_.getRevolutionNumberAtEpoch(),
         composite_.getOutputFrame(),
     };
 
     const Instant instant = referenceInstant_ + params.durationFromReferenceInstant;
 
-    const State state = composite.calculateStateAt(instant);
-
-    EXPECT_EQ(state.getInstant(), instant);
-    EXPECT_EQ(*state.getFrame(), *composite.getOutputFrame());
-
-    ASSERT_EQ(state.getCoordinateSubsets().getSize(), params.expectedCoordinateSubsets.getSize());
-
-    for (const Shared<const CoordinateSubset>& coordinateSubset : params.expectedCoordinateSubsets)
+    const auto checkState = [&](const Composite& aComposite)
     {
-        ASSERT_TRUE(state.hasSubset(coordinateSubset));
+        const State state = aComposite.calculateStateAt(instant);
 
-        // Weighted average of the arc model states, expressed in the output frame
-        VectorXd expectedCoordinates = VectorXd::Zero(coordinateSubset->getSize());
+        EXPECT_EQ(state.getInstant(), instant);
+        EXPECT_EQ(*state.getFrame(), *aComposite.getOutputFrame());
 
-        for (const auto& [arcIndex, weight] : params.expectedArcWeights)
+        ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+        for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
         {
-            expectedCoordinates += weight * modelsWithIntervals_[arcIndex]
-                                                .first->calculateStateAt(instant)
-                                                .inFrame(composite.getOutputFrame())
-                                                .extractCoordinate(coordinateSubset);
-        }
+            // Weighted average of the arc model states, expressed in the output frame
+            VectorXd expectedCoordinates = VectorXd::Zero(coordinateSubset->getSize());
 
-        EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+            for (const auto& [arcIndex, weight] : params.expectedArcWeights)
+            {
+                expectedCoordinates += weight * modelSPtrAndIntervalArray_[arcIndex]
+                                                    .first->calculateStateAt(instant)
+                                                    .inFrame(aComposite.getOutputFrame())
+                                                    .extractCoordinate(coordinateSubset);
+            }
+
+            EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
+        }
+    };
+
+    checkState(compositeWithExtrapolation);
+
+    if (params.shouldErrorIfExtrapolationIsNotAllowed)
+    {
+        EXPECT_THROW(
+            try {
+                compositeWithoutExtrapolation.calculateStateAt(instant);
+            } catch (const ostk::core::error::RuntimeError& e) {
+                EXPECT_NE(e.getMessage().find("extrapolation is not allowed"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+    else
+    {
+        checkState(compositeWithoutExtrapolation);
     }
 }
