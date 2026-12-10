@@ -47,6 +47,9 @@ using ostk::astrodynamics::trajectory::state::CoordinateSubset;
 ///
 /// @details Orbit model based on tabulated states with interpolation, extending the trajectory tabulated model with
 /// revolution number tracking.
+///
+/// @note No extrapolation is performed: calculating a state at an instant outside of the range of the tabulated states
+/// (before the first state or after the last state) throws an error.
 class Tabulated : public virtual trajectory::orbit::Model, public trajectory::model::Tabulated
 {
    public:
@@ -131,6 +134,9 @@ class Tabulated : public virtual trajectory::orbit::Model, public trajectory::mo
     ///     Tabulated tabulated = Tabulated(states);
     ///     State state = tabulated.calculateStateAt(Instant::Now());
     /// @endcode
+    ///
+    /// @note Throws an error if the instant is outside of the range of the tabulated states (before the first state or
+    /// after the last state).
     ///
     /// @param anInstant An instant at which to calculate the state.
     /// @return The interpolated orbital state at the given instant.

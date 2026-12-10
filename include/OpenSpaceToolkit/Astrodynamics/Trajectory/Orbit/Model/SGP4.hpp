@@ -53,13 +53,16 @@ using ostk::astrodynamics::trajectory::State;
 
 /// @brief Simplified General Perturbations 4 (SGP4) Orbit Model, propagating a Two-Line Element set.
 ///
-/// @details Takes one TLE, or several with validity intervals.
+/// @details Takes one TLE, several TLEs, or several TLEs with validity intervals.
 /// To use SGP4 with orbital elements at a higher numerical precision than what can be encoded in a TLE, use
 /// `SGP4FullPrecision` instead.
 ///
 /// Underneath there is one propagator: a TLE is decoded into an sgp4::SGP4FullPrecision once, at
 /// construction, and propagated from there. Fed the same values the two agree exactly; they differ
 /// only in what precision can reach them.
+///
+/// @note When the model is constructed from TLE-Interval pairs, calculating a state at an instant not contained in any
+/// TLE interval throws an error.
 class SGP4 : public ostk::astrodynamics::trajectory::orbit::Model
 {
    public:
@@ -100,6 +103,9 @@ class SGP4 : public ostk::astrodynamics::trajectory::orbit::Model
     /// When calculating states, the first TLE whose interval contains the requested instant is used.
     /// Therefore in the case an instant is within multiple TLE intervals, the first TLE whose interval contains the
     /// instant is used.
+    ///
+    /// @note No extrapolation is performed outside of the TLE intervals: calculating a state at an instant not
+    /// contained in any TLE interval throws an error.
     ///
     /// @code{.cpp}
     ///     Array<Pair<TLE, Interval>> tleIntervalPairs = {
@@ -221,6 +227,9 @@ class SGP4 : public ostk::astrodynamics::trajectory::orbit::Model
     ///     State state = sgp4.calculateStateAt(Instant::Now());
     /// @endcode
     ///
+    /// @note When the model is constructed from TLE-Interval pairs, throws an error if the instant is not contained in
+    /// any TLE interval.
+    ///
     /// @param anInstant An instant at which to calculate the state.
     /// @return The orbital state at the given instant.
     virtual State calculateStateAt(const Instant& anInstant) const override;
@@ -228,6 +237,9 @@ class SGP4 : public ostk::astrodynamics::trajectory::orbit::Model
     /// @brief Calculate states at given instants.
     ///
     /// @details When multiple TLEs are provided, the selected TLE is first one whose interval contains the instant.
+    ///
+    /// @note When the model is constructed from TLE-Interval pairs, throws an error if an instant is not contained in
+    /// any TLE interval.
     ///
     /// @param anInstantArray An array of instants at which to calculate the states.
     /// @return An array of orbital states at the given instants.

@@ -33,9 +33,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_SGP4(nanobind
             R"doc(
                 Simplified General Perturbations 4 (SGP4) Orbit Model, propagating a Two-Line Element set.
 
-                Takes one TLE, or several with validity intervals.
+                Takes one TLE, several TLEs, or several TLEs with validity intervals.
 
                 To use SGP4 with orbital elements at a higher numerical precision than what can be encoded in a TLE, use `SGP4FullPrecision` instead.
+
+                Note:
+                    When the model is constructed from TLE-Interval pairs, calculating a state at an instant not
+                    contained in any TLE interval raises an error.
             )doc"
         )
 
@@ -78,6 +82,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_SGP4(nanobind
                     Each pair specifies a TLE and the time interval over which it is valid.
                     When calculating states, the first TLE whose interval contains the requested instant is used.
                     If TEME, the runtime is faster as no frame transformations are needed
+
+                    Note:
+                        No extrapolation is performed outside of the TLE intervals: calculating a state at an instant
+                        not contained in any TLE interval raises an error.
 
                     Args:
                         tles_with_intervals (list[tuple[TLE, Interval]]): The array of TLE-Interval pairs.
@@ -178,6 +186,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_SGP4(nanobind
                     Returns:
                         State: The state.
 
+                    Raises:
+                        RuntimeError: If the model is constructed from TLE-Interval pairs and the instant is not
+                            contained in any TLE interval.
+
                 )doc"
             )
 
@@ -190,11 +202,16 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_SGP4(nanobind
 
                     When multiple TLEs are provided, uses the TLE whose validity interval contains the instant.
                     For array-only construction, intervals are generated from midpoints between consecutive TLE epochs.
+
                     Args:
                         instants (list[Instant]): The instants.
 
                     Returns:
                         list[State]: The states.
+
+                    Raises:
+                        RuntimeError: If the model is constructed from TLE-Interval pairs and an instant is not
+                            contained in any TLE interval.
 
                 )doc"
             )
