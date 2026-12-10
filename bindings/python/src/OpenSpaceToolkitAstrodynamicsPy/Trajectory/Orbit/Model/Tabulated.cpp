@@ -24,6 +24,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Tabulated(nan
         R"doc(
             Tabulated orbit model.
 
+            Orbit model based on tabulated states with interpolation, extending the trajectory tabulated model with
+            revolution number tracking.
+
+            Note:
+                No extrapolation is performed: calculating a state at an instant outside of the range of the tabulated
+                states (before the first state or after the last state) raises an error.
+
         )doc"
     )
 
@@ -164,6 +171,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Tabulated(nan
 
                 Returns:
                     State: The state.
+
+                Raises:
+                    RuntimeError: If the instant is outside of the range of the tabulated states (before the first
+                        state or after the last state).
 
             )doc",
             arg("instant")
