@@ -103,9 +103,9 @@ class Composite : public trajectory::orbit::Model
     /// interval. Must not be empty.
     /// @param aCoordinateSubsetArray The coordinate subsets of the calculated states. Every arc model used at a given
     /// instant should provide them. Defaults to Cartesian position and Cartesian velocity.
-    /// @param allowExtrapolation If true, states can be calculated at instants not contained in any arc (in a gap
-    /// between arcs, before the earliest arc or after the latest arc). If false, calculating a state at such an instant
-    /// throws an error. Defaults to true.
+    /// @param allowExtrapolation Whether states outside of the associated intervals of the arcs are allowed. This does
+    /// not lift the limitations of the arc models (for instance a Tabulated model outside of its tabulated states).
+    /// Defaults to true.
     /// @param anInitialRevolutionNumber The revolution number at epoch. Defaults to 1.
     /// @param anOutputFrameSPtr The frame in which states are averaged and expressed. Defaults to GCRF.
     ///
@@ -155,7 +155,10 @@ class Composite : public trajectory::orbit::Model
 
     /// @brief Get whether extrapolation is allowed.
     ///
-    /// @return True if states can be calculated at instants not contained in any arc.
+    /// @note This does not lift the limitations of the arc models (for instance a Tabulated model outside of its
+    /// tabulated states).
+    ///
+    /// @return True if states outside of the associated intervals of the arcs are allowed.
     bool getAllowExtrapolation() const;
 
     /// @brief Get the output frame.

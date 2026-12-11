@@ -81,7 +81,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                     epoch (Instant): The epoch of the composite orbit model.
                     model_and_interval_array (list[tuple[OrbitModel, Interval]]): The orbit models, each paired with its associated interval. Must not be empty.
                     coordinate_subsets (list[CoordinateSubset], optional): The coordinate subsets of the calculated states. Every arc model used at a given instant should provide them. Defaults to [CartesianPosition.default(), CartesianVelocity.default()].
-                    allow_extrapolation (bool, optional): If True, states can be calculated at instants not contained in any arc (in a gap between arcs, before the earliest arc or after the latest arc). If False, calculating a state at such an instant raises an error. Defaults to True.
+                    allow_extrapolation (bool, optional): Whether states outside of the associated intervals of the arcs are allowed. This does not lift the limitations of the arc models (for instance a Tabulated model outside of its tabulated states). Defaults to True.
                     initial_revolution_number (int, optional): The revolution number at epoch. Defaults to 1.
                     output_frame (Frame, optional): The frame in which states are averaged and expressed. Defaults to Frame.GCRF().
 
@@ -161,8 +161,12 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
             R"doc(
                 Get whether extrapolation is allowed.
 
+                Note:
+                    This does not lift the limitations of the arc models (for instance a Tabulated model outside of its
+                    tabulated states).
+
                 Returns:
-                    bool: True if states can be calculated at instants not contained in any arc.
+                    bool: True if states outside of the associated intervals of the arcs are allowed.
 
             )doc"
         )
