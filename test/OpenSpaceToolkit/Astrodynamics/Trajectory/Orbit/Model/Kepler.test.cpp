@@ -4,6 +4,7 @@
 
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 #include <OpenSpaceToolkit/Core/Container/Table.hpp>
+#include <OpenSpaceToolkit/Core/Error.hpp>
 #include <OpenSpaceToolkit/Core/Type/Shared.hpp>
 
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
@@ -18,6 +19,7 @@
 #include <OpenSpaceToolkit/Physics/Unit/Derived.hpp>
 #include <OpenSpaceToolkit/Physics/Unit/Derived/Angle.hpp>
 #include <OpenSpaceToolkit/Physics/Unit/Length.hpp>
+#include <OpenSpaceToolkit/Physics/Unit/Time.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
@@ -46,105 +48,453 @@ using ostk::physics::time::Scale;
 using ostk::physics::unit::Angle;
 using ostk::physics::unit::Derived;
 using ostk::physics::unit::Length;
+using ostk::physics::unit::Time;
 
 using ostk::astrodynamics::trajectory::Orbit;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
 
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, Constructor)
-// {
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, Constructor)
+{
+    const Shared<const ostk::physics::environment::object::Celestial> earthSPtr =
+        Environment::Default().getCelestialObjectWithName("Earth");
 
-//     using ostk::core::type::Shared;
-//     using ostk::core::type::Real;
-//     using ostk::core::container::Array;
-//     using ostk::core::container::Table;
-//     using ostk::core::filesystem::Path;
-//     using ostk::core::filesystem::File;
+    const Instant epoch = Instant::DateTime(DateTime::Parse("2026-01-01T00:00:00"), Scale::UTC);
 
-//     using ostk::mathematics::object::Vector3d;
+    const COE coe = {
+        Length::Kilometers(7000.0),
+        0.01,
+        Angle::Degrees(97.5),
+        Angle::Degrees(40.0),
+        Angle::Degrees(10.0),
+        Angle::Degrees(20.0),
+    };
 
-//     using ostk::physics::unit::Length;
-//     using ostk::physics::unit::Angle;
-//     using ostk::physics::unit::Derived;
-//     using ostk::physics::time::Scale;
-//     using ostk::physics::time::Instant;
-//     using ostk::physics::time::Duration;
-//     using ostk::physics::time::Interval;
-//     using ostk::physics::time::DateTime;
-//     using ostk::physics::coordinate::Frame;
-//     using ostk::physics::coordinate::Position;
-//     using ostk::physics::coordinate::Velocity;
-//     using ostk::physics::environment::object::celestial::Earth;
+    // Success
+    {
+        // Explicit parameters
+        EXPECT_NO_THROW(Kepler(
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2
+        ));
 
-//     using ostk::astrodynamics::trajectory::Orbit;
-//     using ostk::astrodynamics::trajectory::State;
-//     using ostk::astrodynamics::trajectory::orbit::model::Kepler;
-//     using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
+        // Explicit parameters, with a frame
+        EXPECT_NO_THROW(Kepler(
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+            Frame::TEME()
+        ));
 
-//     // {
+        // Celestial object, for every perturbation type
+        for (const Kepler::PerturbationType& perturbationType :
+             {Kepler::PerturbationType::None, Kepler::PerturbationType::J2, Kepler::PerturbationType::J4})
+        {
+            EXPECT_NO_THROW(Kepler(coe, epoch, *earthSPtr, perturbationType));
+        }
 
-//     //     const Earth earth = Earth::Analytical();
+        // Celestial object, with elements in the body-fixed frame and a frame
+        EXPECT_NO_THROW(Kepler(coe, epoch, *earthSPtr, Kepler::PerturbationType::J2, true, Frame::TEME()));
+    }
 
-//     //     const Length semiMajorAxis = Length::Kilometers(7000.0);
-//     //     const double eccentricity = 0.0;
-//     //     const Angle inclination = Angle::Degrees(0.0);
-//     //     const Angle raan = Angle::Degrees(0.0);
-//     //     const Angle aop = Angle::Degrees(0.0);
-//     //     const Angle trueAnomaly = Angle::Degrees(0.0);
+    // Null frame (explicit parameters)
+    {
+        EXPECT_THROW(
+            try {
+                Kepler(
+                    coe,
+                    epoch,
+                    earthSPtr->getGravitationalParameter(),
+                    earthSPtr->getEquatorialRadius(),
+                    earthSPtr->getJ2(),
+                    earthSPtr->getJ4(),
+                    Kepler::PerturbationType::J2,
+                    nullptr
+                );
+            } catch (const ostk::core::error::runtime::Undefined& e) {
+                EXPECT_NE(e.getMessage().find("Frame"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Undefined
+        );
+    }
 
-//     //     const COE coe = { semiMajorAxis, eccentricity, inclination, raan, aop, trueAnomaly };
+    // Null frame (celestial object), with elements in the inertial and in the body-fixed frame
+    for (const bool inFixedFrame : {false, true})
+    {
+        EXPECT_THROW(
+            try {
+                Kepler(coe, epoch, *earthSPtr, Kepler::PerturbationType::J2, inFixedFrame, nullptr);
+            } catch (const ostk::core::error::runtime::Undefined& e) {
+                EXPECT_NE(e.getMessage().find("Frame"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Undefined
+        );
+    }
 
-//     //     std::cout << coe << std::endl;
+    // Frame that is not quasi-inertial (explicit parameters)
+    {
+        EXPECT_THROW(
+            try {
+                Kepler(
+                    coe,
+                    epoch,
+                    earthSPtr->getGravitationalParameter(),
+                    earthSPtr->getEquatorialRadius(),
+                    earthSPtr->getJ2(),
+                    earthSPtr->getJ4(),
+                    Kepler::PerturbationType::J2,
+                    Frame::ITRF()
+                );
+            } catch (const ostk::core::error::runtime::Wrong& e) {
+                EXPECT_NE(e.getMessage().find("Frame = ITRF"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Wrong
+        );
+    }
 
-//     //     const Instant epoch = Instant::DateTime(DateTime::Parse("2018-01-01 00:00:00"), Scale::UTC);
+    // Frame that is not quasi-inertial (celestial object), with elements in the inertial and in the body-fixed frame
+    for (const bool inFixedFrame : {false, true})
+    {
+        EXPECT_THROW(
+            try {
+                Kepler(coe, epoch, *earthSPtr, Kepler::PerturbationType::J2, inFixedFrame, Frame::ITRF());
+            } catch (const ostk::core::error::runtime::Wrong& e) {
+                EXPECT_NE(e.getMessage().find("Frame = ITRF"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Wrong
+        );
+    }
+}
 
-//     //     const Kepler keplerianModel = { coe, epoch, earth, Kepler::PerturbationType::None };
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, Getters)
+{
+    const Shared<const ostk::physics::environment::object::Celestial> earthSPtr =
+        Environment::Default().getCelestialObjectWithName("Earth");
 
-//     //     std::cout << keplerianModel.getClassicalOrbitalElements() << std::endl;
+    const Instant epoch = Instant::DateTime(DateTime::Parse("2026-01-01T00:00:00"), Scale::UTC);
 
-//     // }
+    const COE coe = {
+        Length::Kilometers(7000.0),
+        0.01,
+        Angle::Degrees(97.5),
+        Angle::Degrees(40.0),
+        Angle::Degrees(10.0),
+        Angle::Degrees(20.0),
+    };
 
-//     {
+    // Explicit parameters, with values that differ from the Earth ones
+    {
+        const Derived gravitationalParameter = {
+            3.9e14, Derived::Unit::GravitationalParameter(Length::Unit::Meter, Time::Unit::Second)
+        };
+        const Length equatorialRadius = Length::Kilometers(6400.0);
+        const double j2 = 1.0e-3;
+        const double j4 = -1.0e-6;
 
-//         const Earth earth = Earth::Analytical();
+        const Kepler model = {
+            coe,
+            epoch,
+            gravitationalParameter,
+            equatorialRadius,
+            j2,
+            j4,
+            Kepler::PerturbationType::J4,
+            Frame::TEME(),
+        };
 
-//         const Length semiMajorAxis = Length::Kilometers(7000.0);
-//         const double eccentricity = 0.0;
-//         const Angle inclination = Angle::Degrees(0.0);
-//         const Angle raan = Angle::Degrees(0.0);
-//         const Angle aop = Angle::Degrees(0.0);
-//         const Angle trueAnomaly = Angle::Degrees(0.0);
+        EXPECT_EQ(model.getClassicalOrbitalElements(), coe);
+        EXPECT_EQ(model.getEpoch(), epoch);
+        EXPECT_EQ(model.getRevolutionNumberAtEpoch(), 1);
+        EXPECT_EQ(model.getGravitationalParameter(), gravitationalParameter);
+        EXPECT_EQ(model.getEquatorialRadius(), equatorialRadius);
+        EXPECT_EQ(model.getJ2(), j2);
+        EXPECT_EQ(model.getJ4(), j4);
+        EXPECT_EQ(*model.getFrame(), *Frame::TEME());
+        EXPECT_EQ(model.getPerturbationType(), Kepler::PerturbationType::J4);
+    }
 
-//         const COE coe = { semiMajorAxis, eccentricity, inclination, raan, aop, trueAnomaly };
+    // Celestial object: the central body parameters come from it, and the frame defaults to GCRF
+    {
+        const Kepler model = {coe, epoch, *earthSPtr, Kepler::PerturbationType::J2};
 
-//         std::cout << coe << std::endl;
+        EXPECT_EQ(model.getClassicalOrbitalElements(), coe);
+        EXPECT_EQ(model.getEpoch(), epoch);
+        EXPECT_EQ(model.getRevolutionNumberAtEpoch(), 1);
+        EXPECT_EQ(model.getGravitationalParameter(), earthSPtr->getGravitationalParameter());
+        EXPECT_EQ(model.getEquatorialRadius(), earthSPtr->getEquatorialRadius());
+        EXPECT_EQ(model.getJ2(), earthSPtr->getJ2());
+        EXPECT_EQ(model.getJ4(), earthSPtr->getJ4());
+        EXPECT_EQ(*model.getFrame(), *Frame::GCRF());
+        EXPECT_EQ(model.getPerturbationType(), Kepler::PerturbationType::J2);
+    }
+}
 
-//         const Instant epoch = Instant::DateTime(DateTime::Parse("2018-01-01 00:00:00"), Scale::UTC);
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, EqualityOperators)
+{
+    const Shared<const ostk::physics::environment::object::Celestial> earthSPtr =
+        Environment::Default().getCelestialObjectWithName("Earth");
 
-//         const Kepler keplerianModel = { coe, epoch, earth, Kepler::PerturbationType::None, true };
+    const Instant epoch = Instant::DateTime(DateTime::Parse("2026-01-01T00:00:00"), Scale::UTC);
 
-//         std::cout << keplerianModel.getClassicalOrbitalElements() << std::endl;
+    const COE coe = {
+        Length::Kilometers(7000.0),
+        0.01,
+        Angle::Degrees(97.5),
+        Angle::Degrees(40.0),
+        Angle::Degrees(10.0),
+        Angle::Degrees(20.0),
+    };
 
-//     }
+    const Kepler model = {
+        coe,
+        epoch,
+        earthSPtr->getGravitationalParameter(),
+        earthSPtr->getEquatorialRadius(),
+        earthSPtr->getJ2(),
+        earthSPtr->getJ4(),
+        Kepler::PerturbationType::J2,
+    };
 
-// }
+    // Same model
+    {
+        EXPECT_TRUE(model == model);
+        EXPECT_FALSE(model != model);
+    }
 
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, EqualToOperator)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, NotEqualToOperator)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, StreamOperator)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, IsDefined)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetClassicalOrbitalElements)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetEpoch)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetRevolutionNumberAtEpoch)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetGravitationalParameter)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetEquatorialRadius)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetJ2)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetJ4)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, GetPerturbationType)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, CalculateStateAt)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, CalculateRevolutionNumberAt)
-// TEST (OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, StringFromPerturbationType)
+    // Same arguments
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_TRUE(model == otherModel);
+        EXPECT_FALSE(model != otherModel);
+    }
+
+    // Same arguments, through the celestial object constructor
+    {
+        const Kepler otherModel = {coe, epoch, *earthSPtr, Kepler::PerturbationType::J2};
+
+        EXPECT_TRUE(model == otherModel);
+        EXPECT_FALSE(model != otherModel);
+    }
+
+    // Different classical orbital elements
+    {
+        const COE otherCOE = {
+            Length::Kilometers(7001.0),
+            0.01,
+            Angle::Degrees(97.5),
+            Angle::Degrees(40.0),
+            Angle::Degrees(10.0),
+            Angle::Degrees(20.0),
+        };
+
+        const Kepler otherModel = {
+            otherCOE,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different epoch
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch + Duration::Minutes(1.0),
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different gravitational parameter
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            {3.9e14, Derived::Unit::GravitationalParameter(Length::Unit::Meter, Time::Unit::Second)},
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different equatorial radius
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            Length::Kilometers(6400.0),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different J2
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            1.0e-3,
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different J4
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            -1.0e-6,
+            Kepler::PerturbationType::J2,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different perturbation type
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J4,
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+
+    // Different frame
+    {
+        const Kepler otherModel = {
+            coe,
+            epoch,
+            earthSPtr->getGravitationalParameter(),
+            earthSPtr->getEquatorialRadius(),
+            earthSPtr->getJ2(),
+            earthSPtr->getJ4(),
+            Kepler::PerturbationType::J2,
+            Frame::TEME(),
+        };
+
+        EXPECT_FALSE(model == otherModel);
+        EXPECT_TRUE(model != otherModel);
+    }
+}
+
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, StreamOperator)
+{
+    const Shared<const ostk::physics::environment::object::Celestial> earthSPtr =
+        Environment::Default().getCelestialObjectWithName("Earth");
+
+    const Instant epoch = Instant::DateTime(DateTime::Parse("2026-01-01T00:00:00"), Scale::UTC);
+
+    const COE coe = {
+        Length::Kilometers(7000.0),
+        0.01,
+        Angle::Degrees(97.5),
+        Angle::Degrees(40.0),
+        Angle::Degrees(10.0),
+        Angle::Degrees(20.0),
+    };
+
+    const Kepler model = {coe, epoch, *earthSPtr, Kepler::PerturbationType::J2};
+
+    testing::internal::CaptureStdout();
+
+    EXPECT_NO_THROW(std::cout << model << std::endl);
+
+    EXPECT_FALSE(testing::internal::GetCapturedStdout().empty());
+}
+
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, Print)
+{
+    const Shared<const ostk::physics::environment::object::Celestial> earthSPtr =
+        Environment::Default().getCelestialObjectWithName("Earth");
+
+    const Instant epoch = Instant::DateTime(DateTime::Parse("2026-01-01T00:00:00"), Scale::UTC);
+
+    const COE coe = {
+        Length::Kilometers(7000.0),
+        0.01,
+        Angle::Degrees(97.5),
+        Angle::Degrees(40.0),
+        Angle::Degrees(10.0),
+        Angle::Degrees(20.0),
+    };
+
+    const Kepler model = {coe, epoch, *earthSPtr, Kepler::PerturbationType::J2};
+
+    testing::internal::CaptureStdout();
+
+    EXPECT_NO_THROW(model.print(std::cout, true));
+    EXPECT_NO_THROW(model.print(std::cout, false));
+
+    EXPECT_FALSE(testing::internal::GetCapturedStdout().empty());
+}
+
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, StringFromPerturbationType)
+{
+    EXPECT_EQ(Kepler::StringFromPerturbationType(Kepler::PerturbationType::None), "None");
+    EXPECT_EQ(Kepler::StringFromPerturbationType(Kepler::PerturbationType::J2), "J2");
+    EXPECT_EQ(Kepler::StringFromPerturbationType(Kepler::PerturbationType::J4), "J4");
+}
 
 TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler, Test_1)
 {
