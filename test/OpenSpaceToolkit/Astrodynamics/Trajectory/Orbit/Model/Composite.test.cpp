@@ -970,11 +970,11 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
     // Same instants and expected weights as in the parametrized 'CalculateStateAt' test (index of the arc in the
     // fixture, and its weight), in chronological order
     const Array<Pair<Duration, Array<Pair<Index, double>>>> durationsAndExpectedArcWeights = {
-        {Duration::Minutes(-10.0), {{0, 1.0}}},                                     // Before the first arc
-        {Duration::Minutes(10.0), {{0, 1.0}}},                                      // Within a single arc
+        {Duration::Minutes(-10.0), {{0, 1.0}}},                                       // Before the first arc
+        {Duration::Minutes(10.0), {{0, 1.0}}},                                        // Within a single arc
         {Duration::Minutes(45.0), {{0, 1.0 / 3.0}, {1, 1.0 / 3.0}, {2, 1.0 / 3.0}}},  // Within multiple arcs
-        {Duration::Minutes(105.0), {{2, 0.75}, {3, 0.125}, {4, 0.125}}},            // Between arcs
-        {Duration::Hours(3.5), {{3, 0.5}, {4, 0.5}}},                               // After the last arcs
+        {Duration::Minutes(105.0), {{2, 0.75}, {3, 0.125}, {4, 0.125}}},              // Between arcs
+        {Duration::Hours(3.5), {{3, 0.5}, {4, 0.5}}},                                 // After the last arcs
     };
 
     Array<Instant> instants = Array<Instant>::Empty();
