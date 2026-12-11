@@ -116,6 +116,7 @@ class CoordinateBroker
     /// @param aCoordinateSubsetSPtr A coordinate subset to be considered
     /// @return The starting index of the subset in the state coordinates (or the existing
     ///         index if the subset was already added)
+    /// @throw ostk::core::error::runtime::Undefined If the coordinate subset is null
     Index addSubset(const Shared<const CoordinateSubset>& aCoordinateSubsetSPtr);
 
     /// @brief Check if a coordinate subset has already been considered

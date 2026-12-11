@@ -74,9 +74,14 @@ using ostk::astrodynamics::trajectory::StateBuilder;
 /// @note On each side of the instant, the closest neighbor is the arc whose end (left side) or start (right side) is
 /// closest to the instant. If two or more arcs are equally close, they share the weight of that side equally.
 ///
+/// @note Allowing extrapolation lets an arc model be used at instants outside of its associated interval, but it does
+/// not extend the range of the underlying model: if that model cannot calculate a state at the instant (for instance a
+/// Tabulated model outside of its tabulated states), an error is still thrown.
+///
 /// @note The state at a given instant contains the coordinate subsets given at construction (position and velocity by
 /// default). Every arc model used at that instant should provide these coordinate subsets: for instance, a composite
-/// with position, velocity and mass should not use a Kepler arc, which only provides position and velocity.
+/// with position, velocity and mass should not use a Kepler arc, which only provides position and velocity. No
+/// covariance is attached to the state, even if the arc model states have one.
 class Composite : public trajectory::orbit::Model
 {
    public:
@@ -105,7 +110,7 @@ class Composite : public trajectory::orbit::Model
     /// @param anOutputFrameSPtr The frame in which states are averaged and expressed. Defaults to GCRF.
     ///
     /// @throw ostk::core::error::RuntimeError If there are no arcs or if a model is null.
-    /// @throw ostk::core::error::runtime::Undefined If the output frame is null.
+    /// @throw ostk::core::error::runtime::Undefined If a coordinate subset or the output frame is null.
     Composite(
         const Instant& anEpoch,
         const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelSPtrAndIntervalArray,
@@ -175,12 +180,37 @@ class Composite : public trajectory::orbit::Model
     ///     State state = composite.calculateStateAt(Instant::Now());
     /// @endcode
     ///
+    /// @note The state only contains the coordinate subsets of the composite and is expressed in the output frame. No
+    /// covariance is attached to it, even if the arc model states have one.
+    ///
     /// @note Throws an error if extrapolation is not allowed and the instant is not contained in any arc, or if an arc
     /// model used at the instant does not provide all the coordinate subsets of the composite.
     ///
     /// @param anInstant An instant at which to calculate the state.
     /// @return The state at the given instant, expressed in the output frame.
     virtual State calculateStateAt(const Instant& anInstant) const override;
+
+    /// @brief Calculate the states at given instants, each as the weighted average of the applicable arc model states.
+    ///
+    /// @details Each arc model is called once, with all the instants at which it is used (in the order they were
+    /// provided), so that models that benefit from batch calculations (for instance a Propagated model, which then
+    /// propagates once over all of its instants) are not called once per instant.
+    ///
+    /// @code{.cpp}
+    ///     Composite composite = {epoch, arcs};
+    ///     Array<State> states = composite.calculateStatesAt(instants);
+    /// @endcode
+    ///
+    /// @note The states only contain the coordinate subsets of the composite and are expressed in the output frame. No
+    /// covariance is attached to them, even if the arc model states have one.
+    ///
+    /// @note Throws an error if extrapolation is not allowed and an instant is not contained in any arc, or if an arc
+    /// model used at an instant does not provide all the coordinate subsets of the composite. Arc models that require
+    /// sorted instants (for instance a Propagated model) also throw if the instants are not sorted.
+    ///
+    /// @param anInstantArray An array of instants.
+    /// @return The states at the given instants, in the same order, expressed in the output frame.
+    virtual Array<State> calculateStatesAt(const Array<Instant>& anInstantArray) const override;
 
     /// @brief Print the composite orbit model to an output stream.
     ///

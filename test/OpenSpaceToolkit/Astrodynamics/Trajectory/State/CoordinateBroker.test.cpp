@@ -79,6 +79,19 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_State_CoordinateBroker, Constru
     {
         EXPECT_NO_THROW(CoordinateBroker({subset_1, subset_2, subsetDuplicate}));
     }
+
+    // Null coordinate subset
+    {
+        const Array<Shared<const CoordinateSubset>> coordinateSubsets = {subset_1, nullptr};
+
+        EXPECT_THROW(
+            try { CoordinateBroker broker(coordinateSubsets); } catch (const ostk::core::error::runtime::Undefined& e) {
+                EXPECT_NE(e.getMessage().find("Coordinate subset"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Undefined
+        );
+    }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_State_CoordinateBroker, EqualToOperator)
@@ -245,6 +258,17 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_State_CoordinateBroker, Operati
         EXPECT_FALSE(broker.hasSubset(subset_1));
         EXPECT_FALSE(broker.hasSubset(subset_2));
         EXPECT_FALSE(broker.hasSubset(subset_3));
+
+        // Add a null subset
+        EXPECT_THROW(
+            try { broker.addSubset(nullptr); } catch (const ostk::core::error::runtime::Undefined& e) {
+                EXPECT_NE(e.getMessage().find("Coordinate subset"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Undefined
+        );
+
+        EXPECT_EQ(0, broker.getNumberOfSubsets());
 
         // Add subset 1
         EXPECT_EQ(0, broker.addSubset(subset_1));
