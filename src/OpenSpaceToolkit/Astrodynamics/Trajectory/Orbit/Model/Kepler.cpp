@@ -85,7 +85,9 @@ bool Kepler::operator==(const Kepler& aKeplerianModel) const
 {
     return (coe_ == aKeplerianModel.coe_) && (epoch_ == aKeplerianModel.epoch_) &&
            (gravitationalParameter_ == aKeplerianModel.gravitationalParameter_) &&
-           (perturbationType_ == aKeplerianModel.perturbationType_) && ((*frameSPtr_) == (*aKeplerianModel.frameSPtr_));
+           (equatorialRadius_ == aKeplerianModel.equatorialRadius_) && (j2_ == aKeplerianModel.j2_) &&
+           (j4_ == aKeplerianModel.j4_) && (perturbationType_ == aKeplerianModel.perturbationType_) &&
+           ((*frameSPtr_) == (*aKeplerianModel.frameSPtr_));
 }
 
 bool Kepler::operator!=(const Kepler& aKeplerianModel) const
