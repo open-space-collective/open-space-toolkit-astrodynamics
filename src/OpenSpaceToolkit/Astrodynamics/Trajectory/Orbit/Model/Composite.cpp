@@ -27,21 +27,6 @@ using ostk::mathematics::object::VectorXd;
 
 using ostk::physics::time::Duration;
 
-namespace
-{
-
-const Shared<const Frame>& GetValidatedOutputFrame(const Shared<const Frame>& anOutputFrameSPtr)
-{
-    if (anOutputFrameSPtr == nullptr)
-    {
-        throw ostk::core::error::runtime::Undefined("Output frame");
-    }
-
-    return anOutputFrameSPtr;
-}
-
-}  // namespace
-
 Composite::Composite(
     const Instant& anEpoch,
     const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelSPtrAndIntervalArray,
@@ -53,7 +38,7 @@ Composite::Composite(
     : trajectory::orbit::Model(),
       epoch_(anEpoch),
       modelSPtrAndIntervalArray_(aModelSPtrAndIntervalArray),
-      stateBuilder_(GetValidatedOutputFrame(anOutputFrameSPtr), aCoordinateSubsetArray),
+      stateBuilder_(anOutputFrameSPtr, aCoordinateSubsetArray),
       allowExtrapolation_(allowExtrapolation),
       initialRevolutionNumber_(anInitialRevolutionNumber)
 {
@@ -161,6 +146,70 @@ State Composite::calculateStateAt(const Instant& anInstant) const
     }
 
     return stateBuilder_.build(anInstant, coordinates);
+}
+
+Array<State> Composite::calculateStatesAt(const Array<Instant>& anInstantArray) const
+{
+    if (anInstantArray.isEmpty())
+    {
+        return Array<State>::Empty();
+    }
+
+    // For each arc, the instants at which it is used (as indices into the instant array) and their weights
+
+    Array<Array<Pair<Index, double>>> instantIndicesAndWeightsPerArc(
+        modelSPtrAndIntervalArray_.getSize(), Array<Pair<Index, double>>::Empty()
+    );
+
+    for (Index instantIndex = 0; instantIndex < anInstantArray.getSize(); ++instantIndex)
+    {
+        for (const auto& [arcIndex, weight] : this->calculateNonZeroWeightsAt(anInstantArray[instantIndex]))
+        {
+            instantIndicesAndWeightsPerArc[arcIndex].add({instantIndex, weight});
+        }
+    }
+
+    // Weighted sum of the arc model states, each arc model being called once with all of its instants, in the order
+    // they were provided (no weights are ever 0.0, see 'calculateNonZeroWeightsAt')
+
+    Array<VectorXd> coordinatesArray(anInstantArray.getSize(), VectorXd::Zero(stateBuilder_.getSize()));
+
+    for (Index arcIndex = 0; arcIndex < modelSPtrAndIntervalArray_.getSize(); ++arcIndex)
+    {
+        const Array<Pair<Index, double>>& instantIndicesAndWeights = instantIndicesAndWeightsPerArc[arcIndex];
+
+        if (instantIndicesAndWeights.isEmpty())
+        {
+            continue;
+        }
+
+        Array<Instant> arcInstants = Array<Instant>::Empty();
+        arcInstants.reserve(instantIndicesAndWeights.getSize());
+
+        for (const auto& [instantIndex, weight] : instantIndicesAndWeights)
+        {
+            arcInstants.add(anInstantArray[instantIndex]);
+        }
+
+        const Array<State> arcStates = modelSPtrAndIntervalArray_[arcIndex].first->calculateStatesAt(arcInstants);
+
+        for (Index k = 0; k < instantIndicesAndWeights.getSize(); ++k)
+        {
+            const auto& [instantIndex, weight] = instantIndicesAndWeights[k];
+
+            coordinatesArray[instantIndex] += weight * stateBuilder_.reduce(arcStates[k]).getCoordinates();
+        }
+    }
+
+    Array<State> states = Array<State>::Empty();
+    states.reserve(anInstantArray.getSize());
+
+    for (Index instantIndex = 0; instantIndex < anInstantArray.getSize(); ++instantIndex)
+    {
+        states.add(stateBuilder_.build(anInstantArray[instantIndex], coordinatesArray[instantIndex]));
+    }
+
+    return states;
 }
 
 void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const

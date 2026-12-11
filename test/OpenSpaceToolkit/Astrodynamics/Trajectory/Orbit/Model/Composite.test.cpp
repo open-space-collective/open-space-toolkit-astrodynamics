@@ -10,6 +10,7 @@
 #include <OpenSpaceToolkit/Core/Type/Size.hpp>
 #include <OpenSpaceToolkit/Core/Type/String.hpp>
 
+#include <OpenSpaceToolkit/Mathematics/Object/Matrix.hpp>
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
 #include <OpenSpaceToolkit/Physics/Coordinate/Frame.hpp>
@@ -37,6 +38,7 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianVelocity.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/NumericalSolver.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Uncertainty/Covariance.hpp>
 
 #include <Global.test.hpp>
 
@@ -47,6 +49,7 @@ using ostk::core::type::Shared;
 using ostk::core::type::Size;
 using ostk::core::type::String;
 
+using ostk::mathematics::object::MatrixXd;
 using ostk::mathematics::object::VectorXd;
 
 using ostk::physics::coordinate::Frame;
@@ -75,6 +78,67 @@ using ostk::astrodynamics::trajectory::state::CoordinateSubset;
 using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianPosition;
 using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianVelocity;
 using ostk::astrodynamics::trajectory::state::NumericalSolver;
+using ostk::astrodynamics::uncertainty::Covariance;
+
+// Test-only orbit model that wraps another orbit model and attaches a covariance (identity, on position and velocity)
+// to each of its states, as no orbit model currently returns states with a covariance
+class CovarianceOrbitModel : public Model
+{
+   public:
+    CovarianceOrbitModel(const Shared<const Model>& aModelSPtr)
+        : Model(),
+          modelSPtr_(aModelSPtr)
+    {
+    }
+
+    CovarianceOrbitModel* clone() const override
+    {
+        return new CovarianceOrbitModel(*this);
+    }
+
+    Instant getEpoch() const override
+    {
+        return modelSPtr_->getEpoch();
+    }
+
+    int getRevolutionNumberAtEpoch() const override
+    {
+        return modelSPtr_->getRevolutionNumberAtEpoch();
+    }
+
+    State calculateStateAt(const Instant& anInstant) const override
+    {
+        const State state = modelSPtr_->calculateStateAt(anInstant);
+
+        return state.withCovariance(Covariance(
+            anInstant,
+            MatrixXd::Identity(6, 6),
+            state.getFrame(),
+            {CartesianPosition::Default(), CartesianVelocity::Default()}
+        ));
+    }
+
+    void print(std::ostream& anOutputStream, [[maybe_unused]] bool displayDecorator = true) const override
+    {
+        anOutputStream << "CovarianceOrbitModel" << std::endl;
+    }
+
+   protected:
+    bool operator==(const ostk::astrodynamics::trajectory::Model& aModel) const override
+    {
+        const CovarianceOrbitModel* covarianceOrbitModelPtr = dynamic_cast<const CovarianceOrbitModel*>(&aModel);
+
+        return (covarianceOrbitModelPtr != nullptr) && (*modelSPtr_ == *covarianceOrbitModelPtr->modelSPtr_);
+    }
+
+    bool operator!=(const ostk::astrodynamics::trajectory::Model& aModel) const override
+    {
+        return !((*this) == aModel);
+    }
+
+   private:
+    Shared<const Model> modelSPtr_;
+};
 
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite : public ::testing::Test
 {
@@ -243,13 +307,31 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
         );
     }
 
+    // Null coordinate subset
+    {
+        const Array<Shared<const CoordinateSubset>> coordinateSubsets = {
+            CartesianPosition::Default(),
+            nullptr,
+        };
+
+        EXPECT_THROW(
+            try {
+                Composite(referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets);
+            } catch (const ostk::core::error::runtime::Undefined& e) {
+                EXPECT_NE(e.getMessage().find("Coordinate subset"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::runtime::Undefined
+        );
+    }
+
     // Null output frame
     {
         EXPECT_THROW(
             try {
                 Composite(referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, true, 1, nullptr);
             } catch (const ostk::core::error::runtime::Undefined& e) {
-                EXPECT_NE(e.getMessage().find("Output frame"), std::string::npos);
+                EXPECT_NE(e.getMessage().find("Frame"), std::string::npos);
                 throw;
             },
             ostk::core::error::runtime::Undefined
@@ -846,6 +928,90 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
 
                 EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
             }
+        }
+    }
+
+    // State contains no covariance, even if the arc model state has one
+    {
+        const Shared<const Model> covarianceOrbitModelSPtr = std::make_shared<CovarianceOrbitModel>(model0_);
+
+        const Composite composite = {referenceInstant_, {{covarianceOrbitModelSPtr, interval0_}}};
+
+        const Instant instant = referenceInstant_ + Duration::Minutes(10.0);
+
+        // Sanity check: the arc model state has a covariance
+        ASSERT_TRUE(covarianceOrbitModelSPtr->calculateStateAt(instant).hasCovariance());
+
+        EXPECT_FALSE(composite.calculateStateAt(instant).hasCovariance());
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, CalculateStatesAt)
+{
+    // Same composite as in the parametrized 'CalculateStateAt' test: arcs deliberately provided out of order, and
+    // extrapolation allowed
+    const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+        modelSPtrAndIntervalArray_[2],
+        modelSPtrAndIntervalArray_[0],
+        modelSPtrAndIntervalArray_[4],
+        modelSPtrAndIntervalArray_[3],
+        modelSPtrAndIntervalArray_[1],
+    };
+
+    const Composite composite = {
+        referenceInstant_,
+        modelSPtrAndIntervalArray,
+        coordinateSubsets_,
+        true,
+        composite_.getRevolutionNumberAtEpoch(),
+        composite_.getOutputFrame(),
+    };
+
+    // Same instants and expected weights as in the parametrized 'CalculateStateAt' test (index of the arc in the
+    // fixture, and its weight), in chronological order
+    const Array<Pair<Duration, Array<Pair<Index, double>>>> durationsAndExpectedArcWeights = {
+        {Duration::Minutes(-10.0), {{0, 1.0}}},                                     // Before the first arc
+        {Duration::Minutes(10.0), {{0, 1.0}}},                                      // Within a single arc
+        {Duration::Minutes(45.0), {{0, 1.0 / 3.0}, {1, 1.0 / 3.0}, {2, 1.0 / 3.0}}},  // Within multiple arcs
+        {Duration::Minutes(105.0), {{2, 0.75}, {3, 0.125}, {4, 0.125}}},            // Between arcs
+        {Duration::Hours(3.5), {{3, 0.5}, {4, 0.5}}},                               // After the last arcs
+    };
+
+    Array<Instant> instants = Array<Instant>::Empty();
+
+    for (const auto& [duration, expectedArcWeights] : durationsAndExpectedArcWeights)
+    {
+        instants.add(referenceInstant_ + duration);
+    }
+
+    const Array<State> states = composite.calculateStatesAt(instants);
+
+    ASSERT_EQ(states.getSize(), instants.getSize());
+
+    for (Index k = 0; k < instants.getSize(); ++k)
+    {
+        const State& state = states[k];
+        const Instant& instant = instants[k];
+
+        EXPECT_EQ(state.getInstant(), instant);
+        EXPECT_EQ(*state.getFrame(), *composite.getOutputFrame());
+
+        ASSERT_EQ(state.getCoordinateSubsets(), coordinateSubsets_);
+
+        for (const Shared<const CoordinateSubset>& coordinateSubset : coordinateSubsets_)
+        {
+            // Weighted average of the arc model states, expressed in the output frame
+            VectorXd expectedCoordinates = VectorXd::Zero(coordinateSubset->getSize());
+
+            for (const auto& [arcIndex, weight] : durationsAndExpectedArcWeights[k].second)
+            {
+                expectedCoordinates += weight * modelSPtrAndIntervalArray_[arcIndex]
+                                                    .first->calculateStateAt(instant)
+                                                    .inFrame(composite.getOutputFrame())
+                                                    .extractCoordinate(coordinateSubset);
+            }
+
+            EXPECT_TRUE(state.extractCoordinate(coordinateSubset).isApprox(expectedCoordinates, 1e-9));
         }
     }
 }

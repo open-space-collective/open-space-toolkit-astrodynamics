@@ -53,10 +53,15 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                 side equally.
 
             Note:
+                Allowing extrapolation lets an arc model be used at instants outside of its associated interval, but
+                it does not extend the range of the underlying model: if that model cannot calculate a state at the
+                instant (for instance a Tabulated model outside of its tabulated states), an error is still raised.
+
+            Note:
                 The state at a given instant contains the coordinate subsets given at construction (position and
                 velocity by default). Every arc model used at that instant should provide these coordinate subsets: for
                 instance, a composite with position, velocity and mass should not use a Kepler arc, which only provides
-                position and velocity.
+                position and velocity. No covariance is attached to the state, even if the arc model states have one.
 
         )doc"
     )
@@ -81,7 +86,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                     output_frame (Frame, optional): The frame in which states are averaged and expressed. Defaults to Frame.GCRF().
 
                 Raises:
-                    RuntimeError: If there are no arcs, if a model is null, or if the output frame is null.
+                    RuntimeError: If there are no arcs, or if a model, a coordinate subset or the output frame is null.
 
                 Examples:
                     >>> kepler = Kepler(coe, epoch, earth, Kepler.PerturbationType.No)
@@ -205,6 +210,10 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                 Calculate the state of the composite orbit model at a given instant, as the weighted average of the
                 applicable arc model states.
 
+                Note:
+                    The state only contains the coordinate subsets of the composite and is expressed in the output
+                    frame. No covariance is attached to it, even if the arc model states have one.
+
                 Args:
                     instant (Instant): The instant.
 
@@ -221,23 +230,29 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
 
         .def(
             "calculate_states_at",
-            +[](const Composite& aComposite, const Array<Instant>& anInstantArray) -> Array<State>
-            {
-                return aComposite.calculateStatesAt(anInstantArray);
-            },
+            &Composite::calculateStatesAt,
             R"doc(
                 Calculate the states of the composite orbit model at given instants, each as the weighted average of
                 the applicable arc model states.
+
+                Each arc model is called once, with all the instants at which it is used (in the order they were
+                provided), so that models that benefit from batch calculations (for instance a Propagated model, which
+                then propagates once over all of its instants) are not called once per instant.
+
+                Note:
+                    The states only contain the coordinate subsets of the composite and are expressed in the output
+                    frame. No covariance is attached to them, even if the arc model states have one.
 
                 Args:
                     instants (list[Instant]): The instants.
 
                 Returns:
-                    list[State]: The states, expressed in the output frame.
+                    list[State]: The states at the given instants, in the same order, expressed in the output frame.
 
                 Raises:
-                    RuntimeError: If extrapolation is not allowed and an instant is not contained in any arc, or if
-                        an arc model used at an instant does not provide all the coordinate subsets.
+                    RuntimeError: If extrapolation is not allowed and an instant is not contained in any arc, if an
+                        arc model used at an instant does not provide all the coordinate subsets, or if an arc model
+                        that requires sorted instants (for instance a Propagated model) is given unsorted instants.
 
             )doc",
             arg("instants")
