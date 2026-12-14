@@ -76,6 +76,11 @@ const Array<Shared<const CoordinateSubset>>& CoordinateBroker::getSubsets() cons
 
 Index CoordinateBroker::addSubset(const Shared<const CoordinateSubset>& aCoordinateSubsetSPtr)
 {
+    if (aCoordinateSubsetSPtr == nullptr)
+    {
+        throw ostk::core::error::runtime::Undefined("Coordinate subset");
+    }
+
     const auto search = this->coordinateSubsetsIndexMap_.find(aCoordinateSubsetSPtr->getId());
 
     if (search != this->coordinateSubsetsIndexMap_.end())

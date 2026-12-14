@@ -1,5 +1,6 @@
 /// Apache License 2.0
 
+#include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Composite.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler/BrouwerLyddaneMean.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler/ModifiedEquinoctial.cpp>
@@ -12,6 +13,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
     using namespace nanobind;
 
     using ostk::astrodynamics::trajectory::orbit::Model;
+    using ostk::astrodynamics::trajectory::orbit::model::Composite;
     using ostk::astrodynamics::trajectory::orbit::model::Kepler;
     using ostk::astrodynamics::trajectory::orbit::model::Propagated;
     using ostk::astrodynamics::trajectory::orbit::model::SGP4;
@@ -85,6 +87,20 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
 
             )doc"
         )
+        .def(
+            "is_composite",
+            +[](const Model& aModel) -> bool
+            {
+                return aModel.is<Composite>();
+            },
+            R"doc(
+                Check if the orbit model is a composite model.
+
+                Returns:
+                    bool: True if the orbit model is a composite model, False otherwise.
+
+            )doc"
+        )
 
         .def(
             "as_kepler",
@@ -128,6 +144,21 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
 
                 Returns:
                     Propagated: The propagated model.
+
+            )doc"
+        )
+        .def(
+            "as_composite",
+            +[](const Model& aModel) -> const Composite&
+            {
+                return aModel.as<Composite>();
+            },
+            rv_policy::reference_internal,
+            R"doc(
+                Cast the orbit model to a composite model.
+
+                Returns:
+                    Composite: The composite model.
 
             )doc"
         )
@@ -197,4 +228,5 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Propagated(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_BrouwerLyddaneMean(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_ModifiedEquinoctial(model);
+    OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(model);
 }
