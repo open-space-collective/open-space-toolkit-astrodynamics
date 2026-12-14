@@ -260,27 +260,36 @@ class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite : public :
         CartesianVelocity::Default(),
     };
 
+    const Pair<Instant, int> epochAndRevolutionNumber_ = {referenceInstant_ + Duration::Minutes(5.0), 3};
+
     const Composite composite_ = {
-        referenceInstant_,
         modelSPtrAndIntervalArray_,
         coordinateSubsets_,
         true,
-        1,
         Frame::ITRF(),
+        epochAndRevolutionNumber_,
     };
 };
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Constructor)
 {
+    // All arguments
     {
-        EXPECT_NO_THROW(Composite(referenceInstant_, modelSPtrAndIntervalArray_));
+        EXPECT_NO_THROW(
+            Composite(modelSPtrAndIntervalArray_, coordinateSubsets_, false, Frame::ITRF(), epochAndRevolutionNumber_)
+        );
+    }
+
+    // Default arguments
+    {
+        EXPECT_NO_THROW(Composite(modelSPtrAndIntervalArray_));
     }
 
     // No models
     {
         EXPECT_THROW(
             try {
-                Composite(referenceInstant_, Array<Pair<Shared<const Model>, Interval>>::Empty());
+                Composite(Array<Pair<Shared<const Model>, Interval>>::Empty());
             } catch (const ostk::core::error::RuntimeError& e) {
                 EXPECT_NE(e.getMessage().find("at least one arc"), std::string::npos);
                 throw;
@@ -297,9 +306,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
         };
 
         EXPECT_THROW(
-            try {
-                Composite(referenceInstant_, modelSPtrAndIntervalArray);
-            } catch (const ostk::core::error::RuntimeError& e) {
+            try { Composite(modelSPtrAndIntervalArray); } catch (const ostk::core::error::RuntimeError& e) {
                 EXPECT_NE(e.getMessage().find("cannot be null"), std::string::npos);
                 throw;
             },
@@ -316,7 +323,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
 
         EXPECT_THROW(
             try {
-                Composite(referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets);
+                Composite(modelSPtrAndIntervalArray_, coordinateSubsets);
             } catch (const ostk::core::error::runtime::Undefined& e) {
                 EXPECT_NE(e.getMessage().find("Coordinate subset"), std::string::npos);
                 throw;
@@ -329,7 +336,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
     {
         EXPECT_THROW(
             try {
-                Composite(referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, true, 1, nullptr);
+                Composite(modelSPtrAndIntervalArray_, coordinateSubsets_, true, nullptr);
             } catch (const ostk::core::error::runtime::Undefined& e) {
                 EXPECT_NE(e.getMessage().find("Frame"), std::string::npos);
                 throw;
@@ -346,12 +353,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
         EXPECT_FALSE(composite_ != composite_);
     }
 
-    // Same arguments as the fixture, with the default output frame (GCRF)
-    const Composite gcrfComposite = {referenceInstant_, modelSPtrAndIntervalArray_};
+    // Same arcs as the fixture, with default arguments (GCRF output frame, no epoch nor revolution number given)
+    const Composite gcrfComposite = {modelSPtrAndIntervalArray_};
 
     // Same arguments
     {
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_};
+        const Composite composite = {modelSPtrAndIntervalArray_};
 
         EXPECT_TRUE(gcrfComposite == composite);
         EXPECT_FALSE(gcrfComposite != composite);
@@ -367,24 +374,52 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
             {CreatePropagatedModel(Length::Kilometers(7004.0), referenceInstant_, 210.0, 1.0, 5.0), interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
+        const Composite composite = {modelSPtrAndIntervalArray};
 
         EXPECT_TRUE(gcrfComposite == composite);
         EXPECT_FALSE(gcrfComposite != composite);
     }
 
-    // Different epoch
+    // Epoch and revolution number given, and not given
     {
-        const Composite composite = {referenceInstant_ + Duration::Minutes(1.0), modelSPtrAndIntervalArray_};
+        const Composite composite = {
+            modelSPtrAndIntervalArray_,
+            coordinateSubsets_,
+            true,
+            Frame::GCRF(),
+            Pair<Instant, int>(referenceInstant_, 1),
+        };
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
     }
 
+    // Same arguments as the GCRF composite, with a given epoch and revolution number
+    const Composite gcrfCompositeWithEpoch = {
+        modelSPtrAndIntervalArray_,
+        coordinateSubsets_,
+        true,
+        Frame::GCRF(),
+        Pair<Instant, int>(referenceInstant_, 1),
+    };
+
+    // Different epoch
+    {
+        const Composite composite = {
+            modelSPtrAndIntervalArray_,
+            coordinateSubsets_,
+            true,
+            Frame::GCRF(),
+            Pair<Instant, int>(referenceInstant_ + Duration::Minutes(1.0), 1),
+        };
+
+        EXPECT_FALSE(gcrfCompositeWithEpoch == composite);
+        EXPECT_TRUE(gcrfCompositeWithEpoch != composite);
+    }
+
     // Different coordinate subsets
     {
         const Composite composite = {
-            referenceInstant_,
             modelSPtrAndIntervalArray_,
             {CartesianPosition::Default(), CartesianVelocity::Default(), CoordinateSubset::Mass()},
         };
@@ -395,7 +430,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different extrapolation flag
     {
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, false};
+        const Composite composite = {modelSPtrAndIntervalArray_, coordinateSubsets_, false};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -403,16 +438,24 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
 
     // Different revolution number at epoch
     {
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray_, coordinateSubsets_, true, 2};
+        const Composite composite = {
+            modelSPtrAndIntervalArray_,
+            coordinateSubsets_,
+            true,
+            Frame::GCRF(),
+            Pair<Instant, int>(referenceInstant_, 2),
+        };
 
-        EXPECT_FALSE(gcrfComposite == composite);
-        EXPECT_TRUE(gcrfComposite != composite);
+        EXPECT_FALSE(gcrfCompositeWithEpoch == composite);
+        EXPECT_TRUE(gcrfCompositeWithEpoch != composite);
     }
 
     // Different output frame
     {
-        EXPECT_FALSE(gcrfComposite == composite_);
-        EXPECT_TRUE(gcrfComposite != composite_);
+        const Composite composite = {modelSPtrAndIntervalArray_, coordinateSubsets_, true, Frame::ITRF()};
+
+        EXPECT_FALSE(gcrfComposite == composite);
+        EXPECT_TRUE(gcrfComposite != composite);
     }
 
     // Different number of arcs
@@ -423,7 +466,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
             {model2_, interval2_},
         };
 
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
+        const Composite composite = {modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -439,7 +482,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
             {model4_, interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
+        const Composite composite = {modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -455,7 +498,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Equality
             {model4_, interval3_},
         };
 
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray};
+        const Composite composite = {modelSPtrAndIntervalArray};
 
         EXPECT_FALSE(gcrfComposite == composite);
         EXPECT_TRUE(gcrfComposite != composite);
@@ -499,19 +542,11 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Print)
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Getters)
 {
     {
-        EXPECT_EQ(composite_.getEpoch(), referenceInstant_);
-    }
-
-    {
         EXPECT_EQ(composite_.getCoordinateSubsets(), coordinateSubsets_);
     }
 
     {
         EXPECT_TRUE(composite_.getAllowExtrapolation());
-    }
-
-    {
-        EXPECT_EQ(composite_.getRevolutionNumberAtEpoch(), 1);
     }
 
     {
@@ -528,6 +563,145 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Getters)
         {
             EXPECT_EQ(modelSPtrAndIntervalArray[i].first, modelSPtrAndIntervalArray_[i].first);
             EXPECT_EQ(modelSPtrAndIntervalArray[i].second, modelSPtrAndIntervalArray_[i].second);
+        }
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, GetEpoch)
+{
+    // Single arc, no epoch given: epoch of the arc model
+    {
+        const Shared<const Model> modelSPtr =
+            CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_ + Duration::Minutes(10.0));
+
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {modelSPtr, interval0_},
+        };
+
+        const Composite composite = {modelSPtrAndIntervalArray};
+
+        EXPECT_EQ(composite.getEpoch(), modelSPtr->getEpoch());
+    }
+
+    // Multiple arcs, no epoch given
+    {
+        const Composite composite = {modelSPtrAndIntervalArray_};
+
+        EXPECT_THROW(
+            try { composite.getEpoch(); } catch (const ostk::core::error::RuntimeError& e) {
+                EXPECT_NE(e.getMessage().find("Multiple arcs"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+
+    // Multiple arcs, epoch given
+    {
+        EXPECT_EQ(composite_.getEpoch(), epochAndRevolutionNumber_.first);
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, GetRevolutionNumberAtEpoch)
+{
+    // Single arc, no revolution number given: revolution number at epoch of the arc model
+    {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
+        };
+
+        const Composite composite = {modelSPtrAndIntervalArray};
+
+        EXPECT_EQ(composite.getRevolutionNumberAtEpoch(), model0_->getRevolutionNumberAtEpoch());
+    }
+
+    // Multiple arcs, no revolution number given
+    {
+        const Composite composite = {modelSPtrAndIntervalArray_};
+
+        EXPECT_THROW(
+            try { composite.getRevolutionNumberAtEpoch(); } catch (const ostk::core::error::RuntimeError& e) {
+                EXPECT_NE(e.getMessage().find("Multiple arcs"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+
+    // Multiple arcs, revolution number given
+    {
+        EXPECT_EQ(composite_.getRevolutionNumberAtEpoch(), epochAndRevolutionNumber_.second);
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, CalculateRevolutionNumberAt)
+{
+    // Instants away from the ascending nodes of 'model0_' (which starts at the ascending node), within its first and
+    // third revolutions
+    const Duration orbitalPeriod = CreateCOE(Length::Kilometers(7000.0))
+                                       .getOrbitalPeriod(EarthGravitationalModel::EGM2008.gravitationalParameter_);
+
+    const Array<Instant> instants = {
+        referenceInstant_ + orbitalPeriod * 0.25,
+        referenceInstant_ + orbitalPeriod * 2.25,
+    };
+
+    // Single arc, no epoch nor revolution number given: same revolution numbers as the arc model
+    {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {model0_, interval0_},
+        };
+
+        const Composite composite = {modelSPtrAndIntervalArray};
+
+        EXPECT_EQ(composite.calculateRevolutionNumberAt(composite.getEpoch()), model0_->getRevolutionNumberAtEpoch());
+
+        for (const Instant& instant : instants)
+        {
+            EXPECT_EQ(composite.calculateRevolutionNumberAt(instant), model0_->calculateRevolutionNumberAt(instant));
+        }
+    }
+
+    // Multiple arcs, no epoch nor revolution number given
+    {
+        const Composite composite = {modelSPtrAndIntervalArray_};
+
+        EXPECT_THROW(
+            try {
+                composite.calculateRevolutionNumberAt(instants[0]);
+            } catch (const ostk::core::error::RuntimeError& e) {
+                EXPECT_NE(e.getMessage().find("Multiple arcs"), std::string::npos);
+                throw;
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+
+    // Multiple arcs, epoch and revolution number given: revolution numbers counted from the given ones. Both arcs use
+    // equal models, so that the composite follows 'model0_'.
+    {
+        const Composite composite = {
+            {
+                {model0_, interval0_},
+                {CreateKeplerModel(Length::Kilometers(7000.0), referenceInstant_), interval3_},
+            },
+            coordinateSubsets_,
+            true,
+            Frame::GCRF(),
+            epochAndRevolutionNumber_,
+        };
+
+        const auto& [epoch, revolutionNumberAtEpoch] = epochAndRevolutionNumber_;
+
+        EXPECT_EQ(composite.calculateRevolutionNumberAt(epoch), revolutionNumberAtEpoch);
+
+        for (const Instant& instant : instants)
+        {
+            EXPECT_EQ(
+                composite.calculateRevolutionNumberAt(instant),
+                revolutionNumberAtEpoch + model0_->calculateRevolutionNumberAt(instant) -
+                    model0_->calculateRevolutionNumberAt(epoch)
+            );
         }
     }
 }
@@ -551,11 +725,9 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         };
 
         const Composite composite = {
-            referenceInstant_,
             modelSPtrAndIntervalArray,
             coordinateSubsets,
             true,
-            1,
             Frame::ITRF(),
         };
 
@@ -589,7 +761,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
             CoordinateSubset::DragCoefficient(),
         };
 
-        const Composite composite = {referenceInstant_, modelSPtrAndIntervalArray, coordinateSubsets};
+        const Composite composite = {modelSPtrAndIntervalArray, coordinateSubsets};
 
         EXPECT_THROW(
             try { composite.calculateStateAt(instant); } catch (const ostk::core::error::RuntimeError& e) {
@@ -609,14 +781,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         };
 
         const Composite compositeWithExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             true,
         };
 
         const Composite compositeWithoutExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             false,
@@ -659,7 +829,6 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         const Instant t3 = referenceInstant_ + Duration::Minutes(60.0);
 
         const Composite composite = {
-            referenceInstant_,
             {
                 {model1_, Interval::Closed(t0, t1)},
                 {model2_, Interval::Open(t1, t2)},
@@ -704,14 +873,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         };
 
         const Composite compositeWithExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             true,
         };
 
         const Composite compositeWithoutExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             false,
@@ -764,14 +931,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         };
 
         const Composite compositeWithExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             true,
         };
 
         const Composite compositeWithoutExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             false,
@@ -828,14 +993,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         };
 
         const Composite compositeWithExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             true,
         };
 
         const Composite compositeWithoutExtrapolation = {
-            referenceInstant_,
             openModelSPtrAndIntervalArray,
             coordinateSubsets_,
             false,
@@ -889,7 +1052,6 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
         const Instant t5 = referenceInstant_ + Duration::Minutes(100.0);
 
         const Composite composite = {
-            referenceInstant_,
             {
                 {model1_, Interval::Closed(t0, t1)},
                 {model2_, Interval::Open(t2, t3)},
@@ -935,7 +1097,11 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
     {
         const Shared<const Model> covarianceOrbitModelSPtr = std::make_shared<CovarianceOrbitModel>(model0_);
 
-        const Composite composite = {referenceInstant_, {{covarianceOrbitModelSPtr, interval0_}}};
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {covarianceOrbitModelSPtr, interval0_},
+        };
+
+        const Composite composite = {modelSPtrAndIntervalArray};
 
         const Instant instant = referenceInstant_ + Duration::Minutes(10.0);
 
@@ -959,11 +1125,9 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
     };
 
     const Composite composite = {
-        referenceInstant_,
         modelSPtrAndIntervalArray,
         coordinateSubsets_,
         true,
-        composite_.getRevolutionNumberAtEpoch(),
         composite_.getOutputFrame(),
     };
 
@@ -1090,20 +1254,16 @@ TEST_P(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite_Calculate
     };
 
     const Composite compositeWithExtrapolation = {
-        referenceInstant_,
         modelSPtrAndIntervalArray,
         coordinateSubsets_,
         true,
-        composite_.getRevolutionNumberAtEpoch(),
         composite_.getOutputFrame(),
     };
 
     const Composite compositeWithoutExtrapolation = {
-        referenceInstant_,
         modelSPtrAndIntervalArray,
         coordinateSubsets_,
         false,
-        composite_.getRevolutionNumberAtEpoch(),
         composite_.getOutputFrame(),
     };
 

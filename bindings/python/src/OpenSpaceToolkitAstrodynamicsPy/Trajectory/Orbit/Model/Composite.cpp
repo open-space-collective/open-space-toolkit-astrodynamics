@@ -48,6 +48,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                 model for another.
 
             Note:
+                An epoch and a revolution number at that epoch can be given at construction, in which case they
+                supersede the epoch and revolution number at epoch of the arc models. If they are not given and the
+                composite has a single arc, they are taken from its model. If they are not given and the composite has
+                multiple arcs, the epoch and the revolution number at epoch are undefined: getting them (or calculating
+                a revolution number) raises an error.
+
+            Note:
                 On each side of the instant, the closest neighbor is the arc whose end (left side) or start (right
                 side) is closest to the instant. If two or more arcs are equally close, they share the weight of that
                 side equally.
@@ -68,22 +75,20 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
 
         .def(
             init<
-                const Instant&,
                 const Array<Pair<Shared<const OrbitModel>, Interval>>&,
                 const Array<Shared<const CoordinateSubset>>&,
                 bool,
-                int,
-                const Shared<const Frame>&>(),
+                const Shared<const Frame>&,
+                const std::optional<Pair<Instant, int>>&>(),
             R"doc(
                 Constructor.
 
                 Args:
-                    epoch (Instant): The epoch of the composite orbit model.
                     model_and_interval_array (list[tuple[OrbitModel, Interval]]): The orbit models, each paired with its associated interval. Must not be empty.
                     coordinate_subsets (list[CoordinateSubset], optional): The coordinate subsets of the calculated states. Every arc model used at a given instant should provide them. Defaults to [CartesianPosition.default(), CartesianVelocity.default()].
                     allow_extrapolation (bool, optional): Whether states outside of the associated intervals of the arcs are allowed. This does not lift the limitations of the arc models (for instance a Tabulated model outside of its tabulated states). Defaults to True.
-                    initial_revolution_number (int, optional): The revolution number at epoch. Defaults to 1.
                     output_frame (Frame, optional): The frame in which states are averaged and expressed. Defaults to Frame.GCRF().
+                    epoch_and_revolution_number (tuple[Instant, int] | None, optional): The epoch and the revolution number at epoch of the composite orbit model. If given, they supersede the epoch and revolution number at epoch of the arc models. If not given and there is a single arc, they are taken from its model. If not given and there are multiple arcs, they are undefined and getting them raises an error. Defaults to None.
 
                 Raises:
                     RuntimeError: If there are no arcs, or if a model, a coordinate subset or the output frame is null.
@@ -92,21 +97,20 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
                     >>> kepler = Kepler(coe, epoch, earth, Kepler.PerturbationType.No)
                     >>> propagated = Propagated(propagator, state)
                     >>> composite = Composite(
-                    ...     epoch,
                     ...     [
                     ...         (kepler, first_interval),
                     ...         (propagated, second_interval),
                     ...     ],
+                    ...     epoch_and_revolution_number=(epoch, 1),
                     ... )
 
             )doc",
-            arg("epoch"),
             arg("model_and_interval_array"),
             arg("coordinate_subsets").sig("[CartesianPosition.default(), CartesianVelocity.default()]") =
                 DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS,
             arg("allow_extrapolation") = DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION,
-            arg("initial_revolution_number").sig("1") = DEFAULT_COMPOSITE_ORBIT_INITIAL_REVOLUTION_NUMBER,
-            arg("output_frame").sig("Frame.GCRF()") = DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME
+            arg("output_frame").sig("Frame.GCRF()") = DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME,
+            arg("epoch_and_revolution_number") = none()
         )
 
         .def(
@@ -189,8 +193,13 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
             R"doc(
                 Get the epoch of the composite orbit model.
 
+                The given epoch if any, otherwise the epoch of the model of the single arc.
+
                 Returns:
                     Instant: The epoch.
+
+                Raises:
+                    RuntimeError: If no epoch was given and there are multiple arcs.
 
             )doc"
         )
@@ -201,8 +210,14 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(nan
             R"doc(
                 Get the revolution number at the epoch of the composite orbit model.
 
+                The given revolution number at epoch if any, otherwise the revolution number at epoch of the model of
+                the single arc.
+
                 Returns:
                     int: The revolution number.
+
+                Raises:
+                    RuntimeError: If no revolution number at epoch was given and there are multiple arcs.
 
             )doc"
         )

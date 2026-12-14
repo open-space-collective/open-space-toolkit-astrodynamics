@@ -3,6 +3,8 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite__
 #define __OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite__
 
+#include <optional>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 #include <OpenSpaceToolkit/Core/Container/Pair.hpp>
 #include <OpenSpaceToolkit/Core/Type/Index.hpp>
@@ -49,7 +51,6 @@ using ostk::astrodynamics::trajectory::StateBuilder;
 #define DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS \
     Array<Shared<const CoordinateSubset>>({CartesianPosition::Default(), CartesianVelocity::Default()})
 #define DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION true
-#define DEFAULT_COMPOSITE_ORBIT_INITIAL_REVOLUTION_NUMBER 1
 #define DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME Frame::GCRF()
 
 /// @brief Composite orbit model.
@@ -70,6 +71,11 @@ using ostk::astrodynamics::trajectory::StateBuilder;
 ///
 /// @note Arcs can use heterogeneous orbit models, for instance a Kepler model for one arc and a Propagated model for
 /// another.
+///
+/// @note An epoch and a revolution number at that epoch can be given at construction, in which case they supersede
+/// the epoch and revolution number at epoch of the arc models. If they are not given and the composite has a single
+/// arc, they are taken from its model. If they are not given and the composite has multiple arcs, the epoch and the
+/// revolution number at epoch are undefined: getting them (or calculating a revolution number) throws an error.
 ///
 /// @note On each side of the instant, the closest neighbor is the arc whose end (left side) or start (right side) is
 /// closest to the instant. If two or more arcs are equally close, they share the weight of that side equally.
@@ -95,10 +101,12 @@ class Composite : public trajectory::orbit::Model
     ///         {std::make_shared<Kepler>(kepler), firstInterval},
     ///         {std::make_shared<Propagated>(propagated), secondInterval},
     ///     };
-    ///     Composite composite = {epoch, arcs};
+    ///     Composite composite = {arcs};
+    ///     Composite compositeWithEpoch = {
+    ///         arcs, coordinateSubsets, true, Frame::GCRF(), Pair<Instant, int>(epoch, 1)
+    ///     };
     /// @endcode
     ///
-    /// @param anEpoch The epoch of the composite orbit model.
     /// @param aModelSPtrAndIntervalArray An array of pairs, each containing an orbit model and its associated
     /// interval. Must not be empty.
     /// @param aCoordinateSubsetArray The coordinate subsets of the calculated states. Every arc model used at a given
@@ -106,19 +114,21 @@ class Composite : public trajectory::orbit::Model
     /// @param allowExtrapolation Whether states outside of the associated intervals of the arcs are allowed. This does
     /// not lift the limitations of the arc models (for instance a Tabulated model outside of its tabulated states).
     /// Defaults to true.
-    /// @param anInitialRevolutionNumber The revolution number at epoch. Defaults to 1.
     /// @param anOutputFrameSPtr The frame in which states are averaged and expressed. Defaults to GCRF.
+    /// @param anEpochAndRevolutionNumber The epoch and the revolution number at epoch of the composite orbit
+    /// model. If given, they supersede the epoch and revolution number at epoch of the arc models. If not given and
+    /// there is a single arc, they are taken from its model. If not given and there are multiple arcs, they are
+    /// undefined and getting them throws an error. Defaults to std::nullopt.
     ///
     /// @throw ostk::core::error::RuntimeError If there are no arcs or if a model is null.
     /// @throw ostk::core::error::runtime::Undefined If a coordinate subset or the output frame is null.
     Composite(
-        const Instant& anEpoch,
         const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelSPtrAndIntervalArray,
         const Array<Shared<const CoordinateSubset>>& aCoordinateSubsetArray =
             DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS,
         bool allowExtrapolation = DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION,
-        int anInitialRevolutionNumber = DEFAULT_COMPOSITE_ORBIT_INITIAL_REVOLUTION_NUMBER,
-        const Shared<const Frame>& anOutputFrameSPtr = DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME
+        const Shared<const Frame>& anOutputFrameSPtr = DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME,
+        const std::optional<Pair<Instant, int>>& anEpochAndRevolutionNumber = std::nullopt
     );
 
     /// @brief Clone the composite orbit model.
@@ -141,7 +151,7 @@ class Composite : public trajectory::orbit::Model
     /// @brief Get the orbit models with their corresponding intervals.
     ///
     /// @code{.cpp}
-    ///     Composite composite = {epoch, arcs};
+    ///     Composite composite = {arcs};
     ///     auto modelSPtrAndIntervalArray = composite.getModelsWithIntervals();
     /// @endcode
     ///
@@ -168,10 +178,19 @@ class Composite : public trajectory::orbit::Model
 
     /// @brief Get the epoch of the composite orbit model.
     ///
+    /// @details The given epoch if any, otherwise the epoch of the model of the single arc.
+    ///
+    /// @throw ostk::core::error::RuntimeError If no epoch was given and there are multiple arcs.
+    ///
     /// @return The epoch instant.
     virtual Instant getEpoch() const override;
 
     /// @brief Get the revolution number at epoch.
+    ///
+    /// @details The given revolution number at epoch if any, otherwise the revolution number at epoch of the model of
+    /// the single arc.
+    ///
+    /// @throw ostk::core::error::RuntimeError If no revolution number at epoch was given and there are multiple arcs.
     ///
     /// @return The revolution number at epoch.
     virtual int getRevolutionNumberAtEpoch() const override;
@@ -179,7 +198,7 @@ class Composite : public trajectory::orbit::Model
     /// @brief Calculate the state at a given instant as the weighted average of the applicable arc model states.
     ///
     /// @code{.cpp}
-    ///     Composite composite = {epoch, arcs};
+    ///     Composite composite = {arcs};
     ///     State state = composite.calculateStateAt(Instant::Now());
     /// @endcode
     ///
@@ -200,7 +219,7 @@ class Composite : public trajectory::orbit::Model
     /// propagates once over all of its instants) are not called once per instant.
     ///
     /// @code{.cpp}
-    ///     Composite composite = {epoch, arcs};
+    ///     Composite composite = {arcs};
     ///     Array<State> states = composite.calculateStatesAt(instants);
     /// @endcode
     ///
@@ -227,11 +246,10 @@ class Composite : public trajectory::orbit::Model
     virtual bool operator!=(const trajectory::Model& aModel) const override;
 
    private:
-    Instant epoch_;
     Array<Pair<Shared<const trajectory::orbit::Model>, Interval>> modelSPtrAndIntervalArray_;
     StateBuilder stateBuilder_;
     bool allowExtrapolation_;
-    int initialRevolutionNumber_;
+    std::optional<Pair<Instant, int>> epochAndRevolutionNumber_;
 
     /// @brief Calculate the non-zero weight of each applicable arc at a given instant.
     ///

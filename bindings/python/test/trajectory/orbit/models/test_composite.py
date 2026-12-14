@@ -82,7 +82,10 @@ def model_and_interval_array(
 
 @pytest.fixture
 def composite(epoch: Instant, model_and_interval_array: list[tuple]) -> Composite:
-    return Composite(epoch, model_and_interval_array)
+    return Composite(
+        model_and_interval_array,
+        epoch_and_revolution_number=(epoch, 2),
+    )
 
 
 class TestComposite:
@@ -96,8 +99,12 @@ class TestComposite:
         assert composite is not None
         assert isinstance(composite, Composite)
 
+        composite_with_default_arguments = Composite(model_and_interval_array)
+
+        assert composite_with_default_arguments is not None
+        assert isinstance(composite_with_default_arguments, Composite)
+
         composite_with_all_arguments = Composite(
-            epoch=epoch,
             model_and_interval_array=model_and_interval_array,
             coordinate_subsets=[
                 CartesianPosition.default(),
@@ -105,8 +112,8 @@ class TestComposite:
                 CoordinateSubset.mass(),
             ],
             allow_extrapolation=False,
-            initial_revolution_number=2,
             output_frame=Frame.ITRF(),
+            epoch_and_revolution_number=(epoch, 2),
         )
 
         assert composite_with_all_arguments is not None
@@ -138,7 +145,7 @@ class TestComposite:
     ):
         assert composite.get_epoch() == epoch
 
-        assert composite.get_revolution_number_at_epoch() == 1
+        assert composite.get_revolution_number_at_epoch() == 2
 
         assert composite.get_output_frame() == Frame.GCRF()
 
@@ -175,6 +182,18 @@ class TestComposite:
 
         assert isinstance(states, list)
         assert all(isinstance(state, State) for state in states)
+
+    def test_calculate_revolution_number_at(
+        self,
+        composite: Composite,
+        epoch: Instant,
+    ):
+        assert composite.calculate_revolution_number_at(epoch) == 2
+
+        assert isinstance(
+            composite.calculate_revolution_number_at(epoch + Duration.minutes(20.0)),
+            int,
+        )
 
     def test_is_composite_and_as_composite(
         self,

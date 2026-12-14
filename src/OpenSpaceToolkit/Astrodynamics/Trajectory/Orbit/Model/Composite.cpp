@@ -28,19 +28,17 @@ using ostk::mathematics::object::VectorXd;
 using ostk::physics::time::Duration;
 
 Composite::Composite(
-    const Instant& anEpoch,
     const Array<Pair<Shared<const trajectory::orbit::Model>, Interval>>& aModelSPtrAndIntervalArray,
     const Array<Shared<const CoordinateSubset>>& aCoordinateSubsetArray,
     bool allowExtrapolation,
-    int anInitialRevolutionNumber,
-    const Shared<const Frame>& anOutputFrameSPtr
+    const Shared<const Frame>& anOutputFrameSPtr,
+    const std::optional<Pair<Instant, int>>& anEpochAndRevolutionNumber
 )
     : trajectory::orbit::Model(),
-      epoch_(anEpoch),
       modelSPtrAndIntervalArray_(aModelSPtrAndIntervalArray),
       stateBuilder_(anOutputFrameSPtr, aCoordinateSubsetArray),
       allowExtrapolation_(allowExtrapolation),
-      initialRevolutionNumber_(anInitialRevolutionNumber)
+      epochAndRevolutionNumber_(anEpochAndRevolutionNumber)
 {
     if (modelSPtrAndIntervalArray_.isEmpty())
     {
@@ -65,8 +63,8 @@ Composite* Composite::clone() const
 
 bool Composite::operator==(const Composite& aCompositeModel) const
 {
-    if ((epoch_ != aCompositeModel.epoch_) || (allowExtrapolation_ != aCompositeModel.allowExtrapolation_) ||
-        (initialRevolutionNumber_ != aCompositeModel.initialRevolutionNumber_) ||
+    if ((allowExtrapolation_ != aCompositeModel.allowExtrapolation_) ||
+        (epochAndRevolutionNumber_ != aCompositeModel.epochAndRevolutionNumber_) ||
         (stateBuilder_ != aCompositeModel.stateBuilder_) ||
         (modelSPtrAndIntervalArray_.getSize() != aCompositeModel.modelSPtrAndIntervalArray_.getSize()))
     {
@@ -114,12 +112,37 @@ Shared<const Frame> Composite::getOutputFrame() const
 
 Instant Composite::getEpoch() const
 {
-    return epoch_;
+    if (epochAndRevolutionNumber_.has_value())
+    {
+        return epochAndRevolutionNumber_->first;
+    }
+
+    if (modelSPtrAndIntervalArray_.getSize() > 1)
+    {
+        throw ostk::core::error::RuntimeError(
+            "Multiple arcs exist in the composite model and no epoch was given. Cannot get epoch."
+        );
+    }
+
+    return modelSPtrAndIntervalArray_[0].first->getEpoch();
 }
 
 int Composite::getRevolutionNumberAtEpoch() const
 {
-    return initialRevolutionNumber_;
+    if (epochAndRevolutionNumber_.has_value())
+    {
+        return epochAndRevolutionNumber_->second;
+    }
+
+    if (modelSPtrAndIntervalArray_.getSize() > 1)
+    {
+        throw ostk::core::error::RuntimeError(
+            "Multiple arcs exist in the composite model and no revolution number at epoch was given. Cannot get "
+            "revolution number at epoch."
+        );
+    }
+
+    return modelSPtrAndIntervalArray_[0].first->getRevolutionNumberAtEpoch();
 }
 
 State Composite::calculateStateAt(const Instant& anInstant) const
@@ -216,10 +239,16 @@ void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const
 {
     displayDecorator ? ostk::core::utils::Print::Header(anOutputStream, "Composite") : void();
 
-    ostk::core::utils::Print::Line(anOutputStream) << "Epoch:" << epoch_.toString();
+    // The epoch and revolution number at epoch are undefined if they were not given and there are multiple arcs
+    const bool isEpochDefined = epochAndRevolutionNumber_.has_value() || (modelSPtrAndIntervalArray_.getSize() == 1);
+
+    ostk::core::utils::Print::Line(anOutputStream)
+        << "Epoch:" << (isEpochDefined ? this->getEpoch().toString() : String("Undefined"));
     ostk::core::utils::Print::Line(anOutputStream)
         << "Allow extrapolation:" << (allowExtrapolation_ ? "True" : "False");
-    ostk::core::utils::Print::Line(anOutputStream) << "Revolution number at epoch:" << initialRevolutionNumber_;
+    ostk::core::utils::Print::Line(anOutputStream)
+        << "Revolution number at epoch:"
+        << (isEpochDefined ? String(std::to_string(this->getRevolutionNumberAtEpoch())) : String("Undefined"));
     ostk::core::utils::Print::Line(anOutputStream) << "Output frame:" << stateBuilder_.getFrame()->getName();
 
     ostk::core::utils::Print::Separator(anOutputStream, "Coordinate subsets");
