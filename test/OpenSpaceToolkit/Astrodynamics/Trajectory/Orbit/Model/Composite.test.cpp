@@ -282,7 +282,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
 
     // Default arguments
     {
-        EXPECT_NO_THROW(Composite(modelSPtrAndIntervalArray_));
+        EXPECT_NO_THROW(Composite {modelSPtrAndIntervalArray_});
     }
 
     // No models
@@ -306,7 +306,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Construc
         };
 
         EXPECT_THROW(
-            try { Composite(modelSPtrAndIntervalArray); } catch (const ostk::core::error::RuntimeError& e) {
+            try { Composite {modelSPtrAndIntervalArray}; } catch (const ostk::core::error::RuntimeError& e) {
                 EXPECT_NE(e.getMessage().find("cannot be null"), std::string::npos);
                 throw;
             },
@@ -1129,13 +1129,11 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Calculat
     {
         const Shared<const Model> covarianceOrbitModelSPtr = std::make_shared<CovarianceOrbitModel>(model0_);
 
-        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+        const Array<Pair<Shared<const Model>, Interval>> covarianceModelSPtrAndIntervalArray = {
             {covarianceOrbitModelSPtr, interval0_},
         };
 
-        const Composite composite = {modelSPtrAndIntervalArray};
-
-        const Instant instant = referenceInstant_ + Duration::Minutes(10.0);
+        const Composite composite = {covarianceModelSPtrAndIntervalArray};
 
         // Sanity check: the arc model state has a covariance
         ASSERT_TRUE(covarianceOrbitModelSPtr->calculateStateAt(instant).hasCovariance());
