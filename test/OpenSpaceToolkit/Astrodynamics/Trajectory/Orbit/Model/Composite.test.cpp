@@ -537,6 +537,38 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Print)
 
         EXPECT_FALSE(testing::internal::GetCapturedStdout().empty());
     }
+
+    // Multiple arcs, no epoch nor revolution number given: printed as undefined
+    {
+        const Composite composite = {modelSPtrAndIntervalArray_};
+
+        testing::internal::CaptureStdout();
+
+        EXPECT_NO_THROW(composite.print(std::cout, true));
+
+        EXPECT_NE(testing::internal::GetCapturedStdout().find("Undefined"), std::string::npos);
+    }
+
+    // Single arc whose model is a composite with multiple arcs, no epoch nor revolution number given: printed as
+    // undefined, as the arc model cannot provide them
+    {
+        const Array<Pair<Shared<const Model>, Interval>> modelSPtrAndIntervalArray = {
+            {std::make_shared<Composite>(modelSPtrAndIntervalArray_), interval0_},
+        };
+
+        const Composite composite = {modelSPtrAndIntervalArray};
+
+        // Sanity check: the getters still throw
+        ASSERT_THROW(composite.getEpoch(), ostk::core::error::RuntimeError);
+        ASSERT_THROW(composite.getRevolutionNumberAtEpoch(), ostk::core::error::RuntimeError);
+
+        testing::internal::CaptureStdout();
+
+        EXPECT_NO_THROW(composite.print(std::cout, true));
+        EXPECT_NO_THROW(std::cout << composite << std::endl);
+
+        EXPECT_NE(testing::internal::GetCapturedStdout().find("Undefined"), std::string::npos);
+    }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, Getters)

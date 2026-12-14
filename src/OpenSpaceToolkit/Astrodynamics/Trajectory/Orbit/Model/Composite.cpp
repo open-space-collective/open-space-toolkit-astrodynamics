@@ -239,16 +239,33 @@ void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const
 {
     displayDecorator ? ostk::core::utils::Print::Header(anOutputStream, "Composite") : void();
 
-    // The epoch and revolution number at epoch are undefined if they were not given and there are multiple arcs
-    const bool isEpochDefined = epochAndRevolutionNumber_.has_value() || (modelSPtrAndIntervalArray_.getSize() == 1);
+    // The epoch and revolution number at epoch are undefined if they were not given and cannot be taken from the arc
+    // model: there are multiple arcs, or the model of the single arc cannot provide them (for instance a composite
+    // model with multiple arcs)
 
-    ostk::core::utils::Print::Line(anOutputStream)
-        << "Epoch:" << (isEpochDefined ? this->getEpoch().toString() : String("Undefined"));
+    String epochString = "Undefined";
+    String revolutionNumberAtEpochString = "Undefined";
+
+    try
+    {
+        epochString = this->getEpoch().toString();
+    }
+    catch (const ostk::core::error::RuntimeError&)
+    {
+    }
+
+    try
+    {
+        revolutionNumberAtEpochString = std::to_string(this->getRevolutionNumberAtEpoch());
+    }
+    catch (const ostk::core::error::RuntimeError&)
+    {
+    }
+
+    ostk::core::utils::Print::Line(anOutputStream) << "Epoch:" << epochString;
     ostk::core::utils::Print::Line(anOutputStream)
         << "Allow extrapolation:" << (allowExtrapolation_ ? "True" : "False");
-    ostk::core::utils::Print::Line(anOutputStream)
-        << "Revolution number at epoch:"
-        << (isEpochDefined ? String(std::to_string(this->getRevolutionNumberAtEpoch())) : String("Undefined"));
+    ostk::core::utils::Print::Line(anOutputStream) << "Revolution number at epoch:" << revolutionNumberAtEpochString;
     ostk::core::utils::Print::Line(anOutputStream) << "Output frame:" << stateBuilder_.getFrame()->getName();
 
     ostk::core::utils::Print::Separator(anOutputStream, "Coordinate subsets");
