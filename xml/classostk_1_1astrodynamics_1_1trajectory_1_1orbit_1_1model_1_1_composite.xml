@@ -1,0 +1,684 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.8.17">
+  <compounddef id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kind="class" language="C++" prot="public">
+    <compoundname>ostk::astrodynamics::trajectory::orbit::model::Composite</compoundname>
+    <basecompoundref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model" prot="public" virt="non-virtual">ostk::astrodynamics::trajectory::orbit::Model</basecompoundref>
+    <includes refid="_composite_8hpp" local="no">Composite.hpp</includes>
+      <sectiondef kind="private-attrib">
+      <memberdef kind="variable" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a603448c8d73cda11287880d5c686c0c1" prot="private" static="no" mutable="no">
+        <type>Array&lt; Pair&lt; Shared&lt; const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model" kindref="compound">trajectory::orbit::Model</ref> &gt;, Interval &gt; &gt;</type>
+        <definition>Array&lt;Pair&lt;Shared&lt;const trajectory::orbit::Model&gt;, Interval&gt; &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::modelSPtrAndIntervalArray_</definition>
+        <argsstring></argsstring>
+        <name>modelSPtrAndIntervalArray_</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="249" column="11" bodyfile="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" bodystart="249" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1af11a3e22b2224f6c82db2fa725b2e325" prot="private" static="no" mutable="no">
+        <type><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_state_builder" kindref="compound">StateBuilder</ref></type>
+        <definition>StateBuilder ostk::astrodynamics::trajectory::orbit::model::Composite::stateBuilder_</definition>
+        <argsstring></argsstring>
+        <name>stateBuilder_</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="250" column="18" bodyfile="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" bodystart="250" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1afb3a9cab7a02b7844b9e805646107de3" prot="private" static="no" mutable="no">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::allowExtrapolation_</definition>
+        <argsstring></argsstring>
+        <name>allowExtrapolation_</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="251" column="10" bodyfile="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" bodystart="251" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1aa855c969ca69cdba39f1c00787450b5c" prot="private" static="no" mutable="no">
+        <type>std::optional&lt; Pair&lt; Instant, int &gt; &gt;</type>
+        <definition>std::optional&lt;Pair&lt;Instant, int&gt; &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::epochAndRevolutionNumber_</definition>
+        <argsstring></argsstring>
+        <name>epochAndRevolutionNumber_</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="252" column="19" bodyfile="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" bodystart="252" bodyend="-1"/>
+      </memberdef>
+      </sectiondef>
+      <sectiondef kind="public-func">
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type></type>
+        <definition>ostk::astrodynamics::trajectory::orbit::model::Composite::Composite</definition>
+        <argsstring>(const Array&lt; Pair&lt; Shared&lt; const trajectory::orbit::Model &gt;, Interval &gt;&gt; &amp;aModelSPtrAndIntervalArray, const Array&lt; Shared&lt; const CoordinateSubset &gt;&gt; &amp;aCoordinateSubsetArray=DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS, bool allowExtrapolation=DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION, const Shared&lt; const Frame &gt; &amp;anOutputFrameSPtr=DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME, const std::optional&lt; Pair&lt; Instant, int &gt;&gt; &amp;anEpochAndRevolutionNumber=std::nullopt)</argsstring>
+        <name>Composite</name>
+        <param>
+          <type>const Array&lt; Pair&lt; Shared&lt; const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model" kindref="compound">trajectory::orbit::Model</ref> &gt;, Interval &gt;&gt; &amp;</type>
+          <declname>aModelSPtrAndIntervalArray</declname>
+        </param>
+        <param>
+          <type>const Array&lt; Shared&lt; const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1state_1_1_coordinate_subset" kindref="compound">CoordinateSubset</ref> &gt;&gt; &amp;</type>
+          <declname>aCoordinateSubsetArray</declname>
+          <defval><ref refid="_composite_8hpp_1addd2f3ebbf03a3481bfe9400b511e63c" kindref="member">DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS</ref></defval>
+        </param>
+        <param>
+          <type>bool</type>
+          <declname>allowExtrapolation</declname>
+          <defval><ref refid="_composite_8hpp_1a2fe4f75d92e60175c9c0b4b3f91870a3" kindref="member">DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION</ref></defval>
+        </param>
+        <param>
+          <type>const Shared&lt; const Frame &gt; &amp;</type>
+          <declname>anOutputFrameSPtr</declname>
+          <defval><ref refid="_composite_8hpp_1ac57a6c1447520045f473eba2ed10757b" kindref="member">DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME</ref></defval>
+        </param>
+        <param>
+          <type>const std::optional&lt; Pair&lt; Instant, int &gt;&gt; &amp;</type>
+          <declname>anEpochAndRevolutionNumber</declname>
+          <defval>std::nullopt</defval>
+        </param>
+        <briefdescription>
+<para>Constructor. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><programlisting filename=".cpp"><codeline><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Kepler<sp/>kepler<sp/>=<sp/>{coe,<sp/>epoch,<sp/>earth,<sp/><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_kepler_1a14e8d3cc7479fe069a7090956631aa11a6adf97f83acf6453d4a6a4b1070f3754" kindref="member">Kepler::PerturbationType::None</ref>};</highlight></codeline>
+<codeline><highlight class="normal"></highlight><highlight class="keyword">const</highlight><highlight class="normal"><sp/>Propagated<sp/>propagated<sp/>=<sp/>{propagator,<sp/>state};</highlight></codeline>
+<codeline><highlight class="normal"></highlight></codeline>
+<codeline><highlight class="normal">Array&lt;Pair&lt;Shared&lt;const<sp/>orbit::Model&gt;,<sp/>Interval&gt;&gt;<sp/>arcs<sp/>=<sp/>{</highlight></codeline>
+<codeline><highlight class="normal"><sp/><sp/><sp/><sp/>{std::make_shared&lt;Kepler&gt;(kepler),<sp/>firstInterval},</highlight></codeline>
+<codeline><highlight class="normal"><sp/><sp/><sp/><sp/>{std::make_shared&lt;Propagated&gt;(propagated),<sp/>secondInterval},</highlight></codeline>
+<codeline><highlight class="normal">};</highlight></codeline>
+<codeline><highlight class="normal"><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kindref="member">Composite</ref><sp/>composite<sp/>=<sp/>{arcs};</highlight></codeline>
+<codeline><highlight class="normal"><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kindref="member">Composite</ref><sp/>compositeWithEpoch<sp/>=<sp/>{</highlight></codeline>
+<codeline><highlight class="normal"><sp/><sp/><sp/><sp/>arcs,<sp/>coordinateSubsets,<sp/></highlight><highlight class="keyword">true</highlight><highlight class="normal">,<sp/>Frame::GCRF(),<sp/>Pair&lt;Instant,<sp/>int&gt;(epoch,<sp/>1)</highlight></codeline>
+<codeline><highlight class="normal">};</highlight></codeline>
+</programlisting></para>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>aModelSPtrAndIntervalArray</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>An array of pairs, each containing an orbit model and its associated interval. Must not be empty. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>aCoordinateSubsetArray</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>The coordinate subsets of the calculated states. Every arc model used at a given instant should provide them. Defaults to Cartesian position and Cartesian velocity. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>allowExtrapolation</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>Whether states outside of the associated intervals of the arcs are allowed. This does not lift the limitations of the arc models (for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated" kindref="compound">Tabulated</ref> model outside of its tabulated states). Defaults to true. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>anOutputFrameSPtr</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>The frame in which states are averaged and expressed. Defaults to GCRF. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>anEpochAndRevolutionNumber</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>The epoch and the revolution number at epoch of the composite orbit model. If given, they supersede the epoch and revolution number at epoch of the arc models. If not given and there is a single arc, they are taken from its model. If not given and there are multiple arcs, they are undefined and getting them throws an error. Defaults to std::nullopt.</para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<parameterlist kind="exception"><parameteritem>
+<parameternamelist>
+<parametername>ostk::core::error::RuntimeError</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>If there are no arcs or if a model is null. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>ostk::core::error::runtime::Undefined</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>If a coordinate subset or the output frame is null. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="125" column="5" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="30" bodyend="57"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a5cee99ade2701480ac41d0dafacac4e7" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kindref="compound">Composite</ref> *</type>
+        <definition>Composite * ostk::astrodynamics::trajectory::orbit::model::Composite::clone</definition>
+        <argsstring>() const override</argsstring>
+        <name>clone</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1a8e8b55528a289a24a139fdc9526d6699">clone</reimplements>
+        <briefdescription>
+<para>Clone the composite orbit model. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><simplesect kind="return"><para>A pointer to a cloned composite orbit model. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="137" column="23" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="59" bodyend="62"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad86ce20febc78fc121c07ccd8032a79a" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::operator==</definition>
+        <argsstring>(const Composite &amp;aCompositeModel) const</argsstring>
+        <name>operator==</name>
+        <param>
+          <type>const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kindref="compound">Composite</ref> &amp;</type>
+          <declname>aCompositeModel</declname>
+        </param>
+        <briefdescription>
+<para>Equal to operator. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>aCompositeModel</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>A composite orbit model to compare against. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>True if the models are equal. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="143" column="10" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="64" bodyend="86"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a3a7fa79f26bfb0bbff01b16b9311aad7" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::operator!=</definition>
+        <argsstring>(const Composite &amp;aCompositeModel) const</argsstring>
+        <name>operator!=</name>
+        <param>
+          <type>const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kindref="compound">Composite</ref> &amp;</type>
+          <declname>aCompositeModel</declname>
+        </param>
+        <briefdescription>
+<para>Not equal to operator. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>aCompositeModel</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>A composite orbit model to compare against. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>True if the models are not equal. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="149" column="10" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="88" bodyend="91"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1abca789795a2c046b7ace79b9dbdd5ce0" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>Array&lt; Pair&lt; Shared&lt; const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model" kindref="compound">trajectory::orbit::Model</ref> &gt;, Interval &gt; &gt;</type>
+        <definition>Array&lt; Pair&lt; Shared&lt; const trajectory::orbit::Model &gt;, Interval &gt; &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::getModelsWithIntervals</definition>
+        <argsstring>() const</argsstring>
+        <name>getModelsWithIntervals</name>
+        <briefdescription>
+<para>Get the orbit models with their corresponding intervals. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><programlisting filename=".cpp"><codeline><highlight class="normal"><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kindref="member">Composite</ref><sp/>composite<sp/>=<sp/>{arcs};</highlight></codeline>
+<codeline><highlight class="normal"></highlight><highlight class="keyword">auto</highlight><highlight class="normal"><sp/>modelSPtrAndIntervalArray<sp/>=<sp/>composite.getModelsWithIntervals();</highlight></codeline>
+</programlisting></para>
+<para><simplesect kind="return"><para>An array of pairs, each containing an orbit model and its interval. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="159" column="11" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="93" bodyend="96"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad1bd63cb1da896370150f8aafc475be4" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>Array&lt; Shared&lt; const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1state_1_1_coordinate_subset" kindref="compound">CoordinateSubset</ref> &gt; &gt;</type>
+        <definition>Array&lt; Shared&lt; const CoordinateSubset &gt; &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::getCoordinateSubsets</definition>
+        <argsstring>() const</argsstring>
+        <name>getCoordinateSubsets</name>
+        <briefdescription>
+<para>Get the coordinate subsets of the calculated states. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><simplesect kind="return"><para>The coordinate subsets. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="164" column="11" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="98" bodyend="101"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a0985000f655638f9a853a68fb6ad0e9a" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::getAllowExtrapolation</definition>
+        <argsstring>() const</argsstring>
+        <name>getAllowExtrapolation</name>
+        <briefdescription>
+<para>Get whether extrapolation is allowed. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><simplesect kind="note"><para>This does not lift the limitations of the arc models (for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated" kindref="compound">Tabulated</ref> model outside of its tabulated states).</para>
+</simplesect>
+<simplesect kind="return"><para>True if states outside of the associated intervals of the arcs are allowed. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="172" column="10" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="103" bodyend="106"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a38829dc90f6813988fe20a2e17c08df4" prot="public" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>Shared&lt; const Frame &gt;</type>
+        <definition>Shared&lt; const Frame &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::getOutputFrame</definition>
+        <argsstring>() const</argsstring>
+        <name>getOutputFrame</name>
+        <briefdescription>
+<para>Get the output frame. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><simplesect kind="return"><para>The frame in which states are averaged and expressed. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="177" column="12" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="108" bodyend="111"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a7c33ecf282a99f652545ba68a702b54d" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>Instant</type>
+        <definition>Instant ostk::astrodynamics::trajectory::orbit::model::Composite::getEpoch</definition>
+        <argsstring>() const override</argsstring>
+        <name>getEpoch</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1a9867f3f069a4333ba5a037ace603466d">getEpoch</reimplements>
+        <briefdescription>
+<para>Get the epoch of the composite orbit model. </para>
+        </briefdescription>
+        <detaileddescription>
+<para>The given epoch if any, otherwise the epoch of the model of the single arc.</para>
+<para><parameterlist kind="exception"><parameteritem>
+<parameternamelist>
+<parametername>ostk::core::error::RuntimeError</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>If no epoch was given and there are multiple arcs.</para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>The epoch instant. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="186" column="21" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="113" bodyend="128"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1acf7a55f6fd40530641ce2bfcd33415ab" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>int</type>
+        <definition>int ostk::astrodynamics::trajectory::orbit::model::Composite::getRevolutionNumberAtEpoch</definition>
+        <argsstring>() const override</argsstring>
+        <name>getRevolutionNumberAtEpoch</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1aa78beb72e7b80e4be76b3e53476e695f">getRevolutionNumberAtEpoch</reimplements>
+        <briefdescription>
+<para>Get the revolution number at epoch. </para>
+        </briefdescription>
+        <detaileddescription>
+<para>The given revolution number at epoch if any, otherwise the revolution number at epoch of the model of the single arc.</para>
+<para><parameterlist kind="exception"><parameteritem>
+<parameternamelist>
+<parametername>ostk::core::error::RuntimeError</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>If no revolution number at epoch was given and there are multiple arcs.</para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>The revolution number at epoch. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="196" column="17" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="130" bodyend="146"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a66720e51b089eddb3eec35a51499a193" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_state" kindref="compound">State</ref></type>
+        <definition>State ostk::astrodynamics::trajectory::orbit::model::Composite::calculateStateAt</definition>
+        <argsstring>(const Instant &amp;anInstant) const override</argsstring>
+        <name>calculateStateAt</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1ac1357b291393c44c18be2d5db954e32b">calculateStateAt</reimplements>
+        <param>
+          <type>const Instant &amp;</type>
+          <declname>anInstant</declname>
+        </param>
+        <briefdescription>
+<para>Calculate the state at a given instant as the weighted average of the applicable arc model states. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><programlisting filename=".cpp"><codeline><highlight class="normal"><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kindref="member">Composite</ref><sp/>composite<sp/>=<sp/>{arcs};</highlight></codeline>
+<codeline><highlight class="normal">State<sp/>state<sp/>=<sp/>composite.calculateStateAt(Instant::Now());</highlight></codeline>
+</programlisting></para>
+<para><simplesect kind="note"><para>The state only contains the coordinate subsets of the composite and is expressed in the output frame. No covariance is attached to it, even if the arc model states have one.</para>
+</simplesect>
+<simplesect kind="note"><para>Throws an error if extrapolation is not allowed and the instant is not contained in any arc, or if an arc model used at the instant does not provide all the coordinate subsets of the composite.</para>
+</simplesect>
+<parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>anInstant</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>An instant at which to calculate the state. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>The state at the given instant, expressed in the output frame. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="213" column="19" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="148" bodyend="172"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ada53913c593191de84e47f5a1a2fe412" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>Array&lt; <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_state" kindref="compound">State</ref> &gt;</type>
+        <definition>Array&lt; State &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::calculateStatesAt</definition>
+        <argsstring>(const Array&lt; Instant &gt; &amp;anInstantArray) const override</argsstring>
+        <name>calculateStatesAt</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model_1af636a899043ecc4337b69314d56f7075">calculateStatesAt</reimplements>
+        <param>
+          <type>const Array&lt; Instant &gt; &amp;</type>
+          <declname>anInstantArray</declname>
+        </param>
+        <briefdescription>
+<para>Calculate the states at given instants, each as the weighted average of the applicable arc model states. </para>
+        </briefdescription>
+        <detaileddescription>
+<para>Each arc model is called once, with all the instants at which it is used (in the order they were provided), so that models that benefit from batch calculations (for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_propagated" kindref="compound">Propagated</ref> model, which then propagates once over all of its instants) are not called once per instant.</para>
+<para><programlisting filename=".cpp"><codeline><highlight class="normal"><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kindref="member">Composite</ref><sp/>composite<sp/>=<sp/>{arcs};</highlight></codeline>
+<codeline><highlight class="normal">Array&lt;State&gt;<sp/>states<sp/>=<sp/>composite.calculateStatesAt(instants);</highlight></codeline>
+</programlisting></para>
+<para><simplesect kind="note"><para>The states only contain the coordinate subsets of the composite and are expressed in the output frame. No covariance is attached to them, even if the arc model states have one.</para>
+</simplesect>
+<simplesect kind="note"><para>Throws an error if extrapolation is not allowed and an instant is not contained in any arc, or if an arc model used at an instant does not provide all the coordinate subsets of the composite. Arc models that require sorted instants (for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_propagated" kindref="compound">Propagated</ref> model) also throw if the instants are not sorted.</para>
+</simplesect>
+<parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>anInstantArray</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>An array of instants. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>The states at the given instants, in the same order, expressed in the output frame. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="235" column="19" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="174" bodyend="236"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b84a784193a3cc43948e1d989a75878" prot="public" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>void</type>
+        <definition>void ostk::astrodynamics::trajectory::orbit::model::Composite::print</definition>
+        <argsstring>(std::ostream &amp;anOutputStream, bool displayDecorator=true) const override</argsstring>
+        <name>print</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1adb95510c1c7cde93bcfc7fd0d8c8f4f7">print</reimplements>
+        <param>
+          <type>std::ostream &amp;</type>
+          <declname>anOutputStream</declname>
+        </param>
+        <param>
+          <type>bool</type>
+          <declname>displayDecorator</declname>
+          <defval>true</defval>
+        </param>
+        <briefdescription>
+<para>Print the composite orbit model to an output stream. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>anOutputStream</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>An output stream. </para>
+</parameterdescription>
+</parameteritem>
+<parameteritem>
+<parameternamelist>
+<parametername>displayDecorator</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>If true, display a decorator around the output. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="241" column="18" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="238" bodyend="290"/>
+      </memberdef>
+      </sectiondef>
+      <sectiondef kind="protected-func">
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4ddf1098ae1598a8a1af3f150c6cd55d" prot="protected" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::operator==</definition>
+        <argsstring>(const trajectory::Model &amp;aModel) const override</argsstring>
+        <name>operator==</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model_1a3815cac54f418dcc69a94935de307d89">operator==</reimplements>
+        <param>
+          <type>const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model" kindref="compound">trajectory::Model</ref> &amp;</type>
+          <declname>aModel</declname>
+        </param>
+        <briefdescription>
+<para>Equal to operator. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>aModel</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>Another model. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>True if models are equal. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="244" column="18" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="292" bodyend="297"/>
+      </memberdef>
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ac916997c2a45dfff9b17d1ba4aea91ac" prot="protected" static="no" const="yes" explicit="no" inline="no" virt="virtual">
+        <type>bool</type>
+        <definition>bool ostk::astrodynamics::trajectory::orbit::model::Composite::operator!=</definition>
+        <argsstring>(const trajectory::Model &amp;aModel) const override</argsstring>
+        <name>operator!=</name>
+        <reimplements refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model_1ac03a04471c72da2b606a05386636b10d">operator!=</reimplements>
+        <param>
+          <type>const <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model" kindref="compound">trajectory::Model</ref> &amp;</type>
+          <declname>aModel</declname>
+        </param>
+        <briefdescription>
+<para>Not equal to operator. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>aModel</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>Another model. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>True if models are not equal. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="246" column="18" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="299" bodyend="302"/>
+      </memberdef>
+      </sectiondef>
+      <sectiondef kind="private-func">
+      <memberdef kind="function" id="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b6ba5ce201ff8457defe2c55118cc50" prot="private" static="no" const="yes" explicit="no" inline="no" virt="non-virtual">
+        <type>Array&lt; Pair&lt; Index, double &gt; &gt;</type>
+        <definition>Array&lt; Pair&lt; Index, double &gt; &gt; ostk::astrodynamics::trajectory::orbit::model::Composite::calculateNonZeroWeightsAt</definition>
+        <argsstring>(const Instant &amp;anInstant) const</argsstring>
+        <name>calculateNonZeroWeightsAt</name>
+        <param>
+          <type>const Instant &amp;</type>
+          <declname>anInstant</declname>
+        </param>
+        <briefdescription>
+<para>Calculate the non-zero weight of each applicable arc at a given instant. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>anInstant</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>An instant. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>An array of pairs, each containing the index of an applicable arc and its weight. Arcs with a zero weight are not included, and the weights sum to 1.0. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="259" column="11" bodyfile="src/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.cpp" bodystart="304" bodyend="435"/>
+      </memberdef>
+      </sectiondef>
+    <briefdescription>
+<para><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kindref="compound">Composite</ref> orbit model. </para>
+    </briefdescription>
+    <detaileddescription>
+<para><ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1_orbit" kindref="compound">Orbit</ref> model made of a sequence of arcs, each arc being an orbit model paired with its associated interval. Any orbit model can be used for an arc. Arcs can be provided in any order, do not need to be contiguous and may overlap. Extrapolation can be disabled by setting the extrapolation flag to false.</para>
+<para>At a given instant, the state is the weighted average of the states calculated by the applicable arc models:<itemizedlist>
+<listitem><para>If the instant falls within one arc, the state of that arc is used.</para>
+</listitem><listitem><para>If the instant falls within two or more arcs, these arcs are weighted equally.</para>
+</listitem><listitem><para>If extrapolation is allowed and the instant falls in a gap between arcs, the closest neighbor(s) on each side (left and right) are used. Each side is weighted linearly by its temporal proximity to the instant, the closer side getting the larger weight.</para>
+</listitem><listitem><para>If extrapolation is allowed and the instant is before the earliest arc(s) or after the latest arc(s), the closest neighbor(s) are used.</para>
+</listitem><listitem><para>If extrapolation is not allowed and the instant does not fall within any arc, an error is thrown.</para>
+</listitem></itemizedlist>
+</para>
+<para><simplesect kind="note"><para>Arcs can use heterogeneous orbit models, for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_kepler" kindref="compound">Kepler</ref> model for one arc and a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_propagated" kindref="compound">Propagated</ref> model for another.</para>
+</simplesect>
+<simplesect kind="note"><para>An epoch and a revolution number at that epoch can be given at construction, in which case they supersede the epoch and revolution number at epoch of the arc models. If they are not given and the composite has a single arc, they are taken from its model. If they are not given and the composite has multiple arcs, the epoch and the revolution number at epoch are undefined: getting them (or calculating a revolution number) throws an error.</para>
+</simplesect>
+<simplesect kind="note"><para>On each side of the instant, the closest neighbor is the arc whose end (left side) or start (right side) is closest to the instant. If two or more arcs are equally close, they share the weight of that side equally.</para>
+</simplesect>
+<simplesect kind="note"><para>Allowing extrapolation lets an arc model be used at instants outside of its associated interval, but it does not extend the range of the underlying model: if that model cannot calculate a state at the instant (for instance a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated" kindref="compound">Tabulated</ref> model outside of its tabulated states), an error is still thrown.</para>
+</simplesect>
+<simplesect kind="note"><para>The state at a given instant contains the coordinate subsets given at construction (position and velocity by default). Every arc model used at that instant should provide these coordinate subsets: for instance, a composite with position, velocity and mass should not use a <ref refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_kepler" kindref="compound">Kepler</ref> arc, which only provides position and velocity. No covariance is attached to the state, even if the arc model states have one. </para>
+</simplesect>
+</para>
+    </detaileddescription>
+    <inheritancegraph>
+      <node id="1">
+        <label>ostk::astrodynamics::trajectory::orbit::model::Composite</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite"/>
+        <childnode refid="2" relation="public-inheritance">
+        </childnode>
+      </node>
+      <node id="3">
+        <label>ostk::astrodynamics::trajectory::Model</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model"/>
+      </node>
+      <node id="2">
+        <label>ostk::astrodynamics::trajectory::orbit::Model</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model"/>
+        <childnode refid="3" relation="public-inheritance">
+        </childnode>
+      </node>
+    </inheritancegraph>
+    <collaborationgraph>
+      <node id="1">
+        <label>ostk::astrodynamics::trajectory::orbit::model::Composite</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite"/>
+        <childnode refid="2" relation="public-inheritance">
+        </childnode>
+      </node>
+      <node id="3">
+        <label>ostk::astrodynamics::trajectory::Model</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model"/>
+      </node>
+      <node id="2">
+        <label>ostk::astrodynamics::trajectory::orbit::Model</label>
+        <link refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model"/>
+        <childnode refid="3" relation="public-inheritance">
+        </childnode>
+      </node>
+    </collaborationgraph>
+    <location file="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" line="92" column="1" bodyfile="include/OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp" bodystart="91" bodyend="260"/>
+    <listofallmembers>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1afb3a9cab7a02b7844b9e805646107de3" prot="private" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>allowExtrapolation_</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model_1ad24df9c22e1bd92ed7850154f4de7eae" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>as</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b6ba5ce201ff8457defe2c55118cc50" prot="private" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>calculateNonZeroWeightsAt</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1a97149d958e73cf32a44e63c153391d6a" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>calculateRevolutionNumberAt</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a66720e51b089eddb3eec35a51499a193" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>calculateStateAt</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ada53913c593191de84e47f5a1a2fe412" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>calculateStatesAt</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a5cee99ade2701480ac41d0dafacac4e7" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>clone</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>Composite</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1aa855c969ca69cdba39f1c00787450b5c" prot="private" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>epochAndRevolutionNumber_</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a0985000f655638f9a853a68fb6ad0e9a" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getAllowExtrapolation</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad1bd63cb1da896370150f8aafc475be4" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getCoordinateSubsets</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a7c33ecf282a99f652545ba68a702b54d" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getEpoch</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1abca789795a2c046b7ace79b9dbdd5ce0" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getModelsWithIntervals</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a38829dc90f6813988fe20a2e17c08df4" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getOutputFrame</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1acf7a55f6fd40530641ce2bfcd33415ab" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>getRevolutionNumberAtEpoch</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1_model_1a83dfe0a5c8dbf9b0fa078d8299406c24" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>is</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1ae31a2ca84e2ced0ed3ae5b89b240f68d" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>Model</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a603448c8d73cda11287880d5c686c0c1" prot="private" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>modelSPtrAndIntervalArray_</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a3a7fa79f26bfb0bbff01b16b9311aad7" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>operator!=</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ac916997c2a45dfff9b17d1ba4aea91ac" prot="protected" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>operator!=</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad86ce20febc78fc121c07ccd8032a79a" prot="public" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>operator==</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4ddf1098ae1598a8a1af3f150c6cd55d" prot="protected" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>operator==</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b84a784193a3cc43948e1d989a75878" prot="public" virt="virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>print</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1af11a3e22b2224f6c82db2fa725b2e325" prot="private" virt="non-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>stateBuilder_</name></member>
+      <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1_model_1a49fe068b6734357011f16e3db5e1457d" prot="public" virt="pure-virtual"><scope>ostk::astrodynamics::trajectory::orbit::model::Composite</scope><name>~Model</name></member>
+    </listofallmembers>
+  </compounddef>
+</doxygen>

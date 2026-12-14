@@ -376,6 +376,28 @@
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aefbcb4ecbce2b58169b840e83622ff3b" kind="function"><name>ConvertAnomaly</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1ad7cb62716b9f33786e49bed05eb4a6ca" kind="function"><name>ComputeEquationOfTime</name></member>
   </compound>
+  <compound refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite" kind="class"><name>ostk::astrodynamics::trajectory::orbit::model::Composite</name>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a603448c8d73cda11287880d5c686c0c1" kind="variable"><name>modelSPtrAndIntervalArray_</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1af11a3e22b2224f6c82db2fa725b2e325" kind="variable"><name>stateBuilder_</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1afb3a9cab7a02b7844b9e805646107de3" kind="variable"><name>allowExtrapolation_</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1aa855c969ca69cdba39f1c00787450b5c" kind="variable"><name>epochAndRevolutionNumber_</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4a18e42178a1fe8d4cd7fa7f9db61f7e" kind="function"><name>Composite</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a5cee99ade2701480ac41d0dafacac4e7" kind="function"><name>clone</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad86ce20febc78fc121c07ccd8032a79a" kind="function"><name>operator==</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a3a7fa79f26bfb0bbff01b16b9311aad7" kind="function"><name>operator!=</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1abca789795a2c046b7ace79b9dbdd5ce0" kind="function"><name>getModelsWithIntervals</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ad1bd63cb1da896370150f8aafc475be4" kind="function"><name>getCoordinateSubsets</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a0985000f655638f9a853a68fb6ad0e9a" kind="function"><name>getAllowExtrapolation</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a38829dc90f6813988fe20a2e17c08df4" kind="function"><name>getOutputFrame</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a7c33ecf282a99f652545ba68a702b54d" kind="function"><name>getEpoch</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1acf7a55f6fd40530641ce2bfcd33415ab" kind="function"><name>getRevolutionNumberAtEpoch</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a66720e51b089eddb3eec35a51499a193" kind="function"><name>calculateStateAt</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ada53913c593191de84e47f5a1a2fe412" kind="function"><name>calculateStatesAt</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b84a784193a3cc43948e1d989a75878" kind="function"><name>print</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a4ddf1098ae1598a8a1af3f150c6cd55d" kind="function"><name>operator==</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1ac916997c2a45dfff9b17d1ba4aea91ac" kind="function"><name>operator!=</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_composite_1a2b6ba5ce201ff8457defe2c55118cc50" kind="function"><name>calculateNonZeroWeightsAt</name></member>
+  </compound>
   <compound refid="classostk_1_1astrodynamics_1_1guidancelaw_1_1_composite_guidance_law" kind="class"><name>ostk::astrodynamics::guidancelaw::CompositeGuidanceLaw</name>
     <member refid="classostk_1_1astrodynamics_1_1guidancelaw_1_1_composite_guidance_law_1aca9bc57703ecb77e97790aaa8fe8f253" kind="variable"><name>intervals_</name></member>
     <member refid="classostk_1_1astrodynamics_1_1guidancelaw_1_1_composite_guidance_law_1a94e3bdd18a0dcea8a6d3e15842f5e51e" kind="variable"><name>guidanceLaws_</name></member>
@@ -1623,31 +1645,6 @@
   <compound refid="structostk_1_1astrodynamics_1_1trajectory_1_1_shared_frame_enabler" kind="struct"><name>ostk::astrodynamics::trajectory::SharedFrameEnabler</name>
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_shared_frame_enabler_1aad6106ff0103965e8bbdd47dcdbad134" kind="function"><name>SharedFrameEnabler</name></member>
   </compound>
-  <compound refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution" kind="struct"><name>ostk::astrodynamics::trajectory::Sequence::Solution</name>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a2024e12e9914de4c512e61980f4b6737" kind="variable"><name>segmentSolutions</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a3bb7b646d95875e00eb0691b62107ce3" kind="variable"><name>executionIsComplete</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1af4eccbac027ed155f6c95b522f26418c" kind="function"><name>Solution</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a8d5ba46c87cfe37deb072d30fc0858ec" kind="function"><name>getStartInstant</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a384b3e1d907875a4a155fe8e58080adb" kind="function"><name>getEndInstant</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1afae2ab7e89cf46e76a41e721599574b9" kind="function"><name>getInterval</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1ae25414bc6c4b791ff48404afbd343ba4" kind="function"><name>getStates</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a583a988e0cd323a6eab02d2eeaf9af3e" kind="function"><name>getInitialMass</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aac3b6b27a6a30bb85983351e672cc79f" kind="function"><name>getFinalMass</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aafcae84148d7961362359d497b55839d" kind="function"><name>getPropagationDuration</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a10bd36f9759ac1c2a56178d6ae3c0633" kind="function"><name>computeDeltaV</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a3d15343786c5e3c2e8dcd237f2089830" kind="function"><name>computeDeltaMass</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a073ba71fc1a01b424e3679995dcb4229" kind="function"><name>extractManeuvers</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a495a5ea59f9a23c989aabb70c77a3fb0" kind="function"><name>calculateStatesAt</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1ae536687d4995821d157029f02f5cad92" kind="function"><name>print</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aca78b91909896a040a271510c450caee" kind="friend"><name>operator&lt;&lt;</name></member>
-  </compound>
-  <compound refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution" kind="struct"><name>ostk::astrodynamics::RootSolver::Solution</name>
-    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a93669ac5ddf7773cb6d77ddda45450b8" kind="variable"><name>root</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a3995a8649b7292a11e44d3fec7ccc176" kind="variable"><name>lowerBound</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a4b11ff819d830f2c0c894b38e896480e" kind="variable"><name>upperBound</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a1b1347d8755b191197508c79f2dcbf9a" kind="variable"><name>iterationCount</name></member>
-    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1aaae022dbcebc48d5dfd2f6a6447dd8fa" kind="variable"><name>hasConverged</name></member>
-  </compound>
   <compound refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution" kind="struct"><name>ostk::astrodynamics::trajectory::Segment::Solution</name>
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution_1af4b9f58e4ec77861502f9871e469021a" kind="variable"><name>name</name></member>
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution_1a6ff0063ed8b253e50f426a883a92e952" kind="variable"><name>dynamics</name></member>
@@ -1672,6 +1669,31 @@
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution_1abbaf0f49adc14877c825616c7c0c53ad" kind="function"><name>getAllDynamicsContributions</name></member>
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution_1a213868259cc8c1a0a54fea5d5ad1454f" kind="function"><name>print</name></member>
     <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_segment_1_1_solution_1aca78b91909896a040a271510c450caee" kind="friend"><name>operator&lt;&lt;</name></member>
+  </compound>
+  <compound refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution" kind="struct"><name>ostk::astrodynamics::RootSolver::Solution</name>
+    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a93669ac5ddf7773cb6d77ddda45450b8" kind="variable"><name>root</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a3995a8649b7292a11e44d3fec7ccc176" kind="variable"><name>lowerBound</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a4b11ff819d830f2c0c894b38e896480e" kind="variable"><name>upperBound</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1a1b1347d8755b191197508c79f2dcbf9a" kind="variable"><name>iterationCount</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1_root_solver_1_1_solution_1aaae022dbcebc48d5dfd2f6a6447dd8fa" kind="variable"><name>hasConverged</name></member>
+  </compound>
+  <compound refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution" kind="struct"><name>ostk::astrodynamics::trajectory::Sequence::Solution</name>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a2024e12e9914de4c512e61980f4b6737" kind="variable"><name>segmentSolutions</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a3bb7b646d95875e00eb0691b62107ce3" kind="variable"><name>executionIsComplete</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1af4eccbac027ed155f6c95b522f26418c" kind="function"><name>Solution</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a8d5ba46c87cfe37deb072d30fc0858ec" kind="function"><name>getStartInstant</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a384b3e1d907875a4a155fe8e58080adb" kind="function"><name>getEndInstant</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1afae2ab7e89cf46e76a41e721599574b9" kind="function"><name>getInterval</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1ae25414bc6c4b791ff48404afbd343ba4" kind="function"><name>getStates</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a583a988e0cd323a6eab02d2eeaf9af3e" kind="function"><name>getInitialMass</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aac3b6b27a6a30bb85983351e672cc79f" kind="function"><name>getFinalMass</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aafcae84148d7961362359d497b55839d" kind="function"><name>getPropagationDuration</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a10bd36f9759ac1c2a56178d6ae3c0633" kind="function"><name>computeDeltaV</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a3d15343786c5e3c2e8dcd237f2089830" kind="function"><name>computeDeltaMass</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a073ba71fc1a01b424e3679995dcb4229" kind="function"><name>extractManeuvers</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1a495a5ea59f9a23c989aabb70c77a3fb0" kind="function"><name>calculateStatesAt</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1ae536687d4995821d157029f02f5cad92" kind="function"><name>print</name></member>
+    <member refid="structostk_1_1astrodynamics_1_1trajectory_1_1_sequence_1_1_solution_1aca78b91909896a040a271510c450caee" kind="friend"><name>operator&lt;&lt;</name></member>
   </compound>
   <compound refid="classostk_1_1astrodynamics_1_1conjunction_1_1hardbody_1_1_spherical" kind="class"><name>ostk::astrodynamics::conjunction::hardbody::Spherical</name>
     <member refid="classostk_1_1astrodynamics_1_1conjunction_1_1hardbody_1_1_spherical_1a8c9ab1930da36b1bfe9c1f3b25de6b6a" kind="variable"><name>radius_</name></member>
@@ -1818,6 +1840,21 @@
     <member refid="classostk_1_1astrodynamics_1_1dynamics_1_1_tabulated_1a88c5e944dff441c281b0ee633ee05d56" kind="function"><name>print</name></member>
     <member refid="classostk_1_1astrodynamics_1_1dynamics_1_1_tabulated_1a73bc3943f6add9f3f9bafe8d26f1243b" kind="friend"><name>operator&lt;&lt;</name></member>
   </compound>
+  <compound refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated" kind="class"><name>ostk::astrodynamics::trajectory::orbit::model::Tabulated</name>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a9d3762972d2807eac47d669366551bd8" kind="variable"><name>initialRevolutionNumber_</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1ab5ba3b630b3faded71ad33f5433986b0" kind="function"><name>Tabulated</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a4a7d0acb5e7519ebb9b114b653a9c330" kind="function"><name>Tabulated</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1aec60303c53b1cfd49b18f6bf04f62bf8" kind="function"><name>clone</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1ae12c6d24fd5e8108a268d002de421c20" kind="function"><name>operator==</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a35afc9a40b36dbe860216bc4d0886109" kind="function"><name>operator!=</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a2179b5781de8a1b58be9794d295158e8" kind="function"><name>getEpoch</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a0338be18eba12afcb5d7a34ec9ff5b29" kind="function"><name>getRevolutionNumberAtEpoch</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1afe6ee6f73e40b3c1723de24663158b93" kind="function"><name>calculateStateAt</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1acc995493734898e0aa5f174e9370be4b" kind="function"><name>print</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a003f65a72fe8cfcdaaed6eacf2e9d0a4" kind="function"><name>Default</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a9e5b9df39988d48b0f20e0623ed70e70" kind="function"><name>operator==</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a17b974edccbb8a3f22e1ae48a9d328b7" kind="function"><name>operator!=</name></member>
+  </compound>
   <compound refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated" kind="class"><name>ostk::astrodynamics::trajectory::model::Tabulated</name>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated_1a07c5ac4464d9eb7e68f54cf6725fb9d6" kind="variable"><name>firstState_</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated_1acc60f80ffa4ca0f16be8e97a79a7cd2c" kind="variable"><name>lastState_</name></member>
@@ -1843,21 +1880,6 @@
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated_1a89c2cb7001ab70b5f820c74c82443c76" kind="function"><name>operator==</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated_1a6f1c5b3736b7b78b5b169d46fa9d011b" kind="function"><name>operator!=</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1model_1_1_tabulated_1af93a3bff4192ee034dbcedfda9e0434c" kind="function"><name>computeInterpolationData</name></member>
-  </compound>
-  <compound refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated" kind="class"><name>ostk::astrodynamics::trajectory::orbit::model::Tabulated</name>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a9d3762972d2807eac47d669366551bd8" kind="variable"><name>initialRevolutionNumber_</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1ab5ba3b630b3faded71ad33f5433986b0" kind="function"><name>Tabulated</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a4a7d0acb5e7519ebb9b114b653a9c330" kind="function"><name>Tabulated</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1aec60303c53b1cfd49b18f6bf04f62bf8" kind="function"><name>clone</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1ae12c6d24fd5e8108a268d002de421c20" kind="function"><name>operator==</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a35afc9a40b36dbe860216bc4d0886109" kind="function"><name>operator!=</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a2179b5781de8a1b58be9794d295158e8" kind="function"><name>getEpoch</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a0338be18eba12afcb5d7a34ec9ff5b29" kind="function"><name>getRevolutionNumberAtEpoch</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1afe6ee6f73e40b3c1723de24663158b93" kind="function"><name>calculateStateAt</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1acc995493734898e0aa5f174e9370be4b" kind="function"><name>print</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a003f65a72fe8cfcdaaed6eacf2e9d0a4" kind="function"><name>Default</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a9e5b9df39988d48b0f20e0623ed70e70" kind="function"><name>operator==</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1_tabulated_1a17b974edccbb8a3f22e1ae48a9d328b7" kind="function"><name>operator!=</name></member>
   </compound>
   <compound refid="classostk_1_1astrodynamics_1_1flight_1_1_profile_1_1_tabulated_pointing_target" kind="class"><name>ostk::astrodynamics::flight::Profile::TabulatedPointingTarget</name>
     <member refid="classostk_1_1astrodynamics_1_1flight_1_1_profile_1_1_tabulated_pointing_target_1a2a8e3447bfd245b899a80cd9abc0955a" kind="variable"><name>pointingProfileInECI</name></member>
@@ -2110,7 +2132,7 @@
   <compound refid="namespaceostk_1_1astrodynamics_1_1conjunction_1_1message_1_1ccsds" kind="namespace"><name>ostk::astrodynamics::conjunction::message::ccsds</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1conjunction_1_1message_1_1ccsds_1a039e40eca139572c13c9c0f7bea5d8ec" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1conjunction_1_1message_1_1ccsds_1_1_0d99" kind="namespace"><name>ostk::astrodynamics::conjunction::message::ccsds::@99</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1conjunction_1_1message_1_1ccsds_1_1_0d100" kind="namespace"><name>ostk::astrodynamics::conjunction::message::ccsds::@100</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1conjunction_1_1probabilityofcollisionalgorithm" kind="namespace"><name>ostk::astrodynamics::conjunction::probabilityofcollisionalgorithm</name>
   </compound>
@@ -2136,11 +2158,11 @@
     <member refid="namespaceostk_1_1astrodynamics_1_1estimator_1a34621cf267da5824921fca72fd5b1273" kind="function"><name>operator&lt;&lt;</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1estimator_1a746d372e7d687e76493fb5ba138c67a9" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1estimator_1_1_0d114" kind="namespace"><name>ostk::astrodynamics::estimator::@114</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1estimator_1_1_0d115" kind="namespace"><name>ostk::astrodynamics::estimator::@115</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1eventcondition" kind="namespace"><name>ostk::astrodynamics::eventcondition</name>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1eventcondition_1_1_0d119" kind="namespace"><name>ostk::astrodynamics::eventcondition::@119</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1eventcondition_1_1_0d120" kind="namespace"><name>ostk::astrodynamics::eventcondition::@120</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1flight" kind="namespace"><name>ostk::astrodynamics::flight</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1flight_1a569a3617285bb9cf0d022eea56e2555e" kind="typedef"><name>EarthGravitationalModel</name></member>
@@ -2159,7 +2181,7 @@
     <member refid="namespaceostk_1_1astrodynamics_1_1flight_1_1profile_1_1model_1ab86779e60364bc20eabff522e776190c" kind="function"><name>operator&lt;&lt;</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1flight_1_1profile_1_1model_1a9d89a7d2993371420d8d24c2ac80d92c" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1flight_1_1profile_1_1model_1_1_0d123" kind="namespace"><name>ostk::astrodynamics::flight::profile::model::@123</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1flight_1_1profile_1_1model_1_1_0d124" kind="namespace"><name>ostk::astrodynamics::flight::profile::model::@124</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1flight_1_1system" kind="namespace"><name>ostk::astrodynamics::flight::system</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1flight_1_1system_1a4de3af68f210700e27c711dfe13331d7" kind="function"><name>operator&lt;&lt;</name></member>
@@ -2178,7 +2200,7 @@
     <member refid="namespaceostk_1_1astrodynamics_1_1solver_1ae57e5bf980483b4ce6138aba0362874e" kind="function"><name>operator&lt;&lt;</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1solver_1aab4330f5a1fe06d35d19390d9efde382" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1solver_1_1_0d137" kind="namespace"><name>ostk::astrodynamics::solver::@137</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1solver_1_1_0d138" kind="namespace"><name>ostk::astrodynamics::solver::@138</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory" kind="namespace"><name>ostk::astrodynamics::trajectory</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1a72e61a9e78662c2a7ff7e40718d609ae" kind="typedef"><name>flightManeuver</name></member>
@@ -2240,21 +2262,21 @@
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1aa326f2c05044d69b40e29fc3e4912f59" kind="function"><name>operator&lt;&lt;</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1ae7b9389800febcb5d5338bcd91779de3" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_0d151" kind="namespace"><name>ostk::astrodynamics::trajectory::orbit::model::kepler::@151</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_0d153" kind="namespace"><name>ostk::astrodynamics::trajectory::orbit::model::kepler::@153</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4" kind="namespace"><name>ostk::astrodynamics::trajectory::orbit::model::sgp4</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4_1a4210656fc38728984c756c51c68190da" kind="variable"><name>RadianPerMinute</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4_1a659303eeaeea328caec7414044e37fcd" kind="function"><name>operator&lt;&lt;</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4_1ad614a5b0cc565bbc0f1bcff6dd20d4c0" kind="function"><name>operator&lt;&lt;</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4_1_1_0d156" kind="namespace"><name>ostk::astrodynamics::trajectory::orbit::model::sgp4::@156</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1sgp4_1_1_0d158" kind="namespace"><name>ostk::astrodynamics::trajectory::orbit::model::sgp4::@158</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state" kind="namespace"><name>ostk::astrodynamics::trajectory::state</name>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1a971dbf88664dbbf775dc68b6cde99f9a" kind="typedef"><name>MathNumericalSolver</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1a9b2c459b2747b319b35431aa01f6c360" kind="typedef"><name>stepper_type_4</name></member>
     <member refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1a7df810f339e87fbbc5455d2c47b95b23" kind="function"><name>make_controlled_adam_bashforth_moulton</name></member>
   </compound>
-  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1_1_0d172" kind="namespace"><name>ostk::astrodynamics::trajectory::state::@172</name>
+  <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1_1_0d174" kind="namespace"><name>ostk::astrodynamics::trajectory::state::@174</name>
   </compound>
   <compound refid="namespaceostk_1_1astrodynamics_1_1trajectory_1_1state_1_1coordinatesubset" kind="namespace"><name>ostk::astrodynamics::trajectory::state::coordinatesubset</name>
   </compound>
@@ -2418,6 +2440,11 @@
   <compound refid="_brouwer_lyddane_mean_long_8hpp" kind="file"><name>BrouwerLyddaneMeanLong.hpp</name>
   </compound>
   <compound refid="_brouwer_lyddane_mean_short_8hpp" kind="file"><name>BrouwerLyddaneMeanShort.hpp</name>
+  </compound>
+  <compound refid="_composite_8hpp" kind="file"><name>Composite.hpp</name>
+    <member refid="_composite_8hpp_1addd2f3ebbf03a3481bfe9400b511e63c" kind="define"><name>DEFAULT_COMPOSITE_ORBIT_COORDINATE_SUBSETS</name></member>
+    <member refid="_composite_8hpp_1a2fe4f75d92e60175c9c0b4b3f91870a3" kind="define"><name>DEFAULT_COMPOSITE_ORBIT_ALLOW_EXTRAPOLATION</name></member>
+    <member refid="_composite_8hpp_1ac57a6c1447520045f473eba2ed10757b" kind="define"><name>DEFAULT_COMPOSITE_ORBIT_OUTPUT_FRAME</name></member>
   </compound>
   <compound refid="_kepler_8hpp" kind="file"><name>Kepler.hpp</name>
     <member refid="_kepler_8hpp_1a42fbab7c9532a311984a768a10f815aa" kind="define"><name>DEFAULT_IN_FIXED_FRAME</name></member>
@@ -2603,6 +2630,8 @@
   <compound refid="_brouwer_lyddane_mean_long_8cpp" kind="file"><name>BrouwerLyddaneMeanLong.cpp</name>
   </compound>
   <compound refid="_brouwer_lyddane_mean_short_8cpp" kind="file"><name>BrouwerLyddaneMeanShort.cpp</name>
+  </compound>
+  <compound refid="_composite_8cpp" kind="file"><name>Composite.cpp</name>
   </compound>
   <compound refid="_kepler_8cpp" kind="file"><name>Kepler.cpp</name>
   </compound>

@@ -19,6 +19,7 @@ ostk.astrodynamics.trajectory.orbit.model.SGP4
 
    .. autosummary::
    
+      ~SGP4.as_composite
       ~SGP4.as_kepler
       ~SGP4.as_propagated
       ~SGP4.as_sgp4
@@ -31,6 +32,7 @@ ostk.astrodynamics.trajectory.orbit.model.SGP4
       ~SGP4.get_tle
       ~SGP4.get_tles
       ~SGP4.get_validity_intervals
+      ~SGP4.is_composite
       ~SGP4.is_kepler
       ~SGP4.is_propagated
       ~SGP4.is_sgp4

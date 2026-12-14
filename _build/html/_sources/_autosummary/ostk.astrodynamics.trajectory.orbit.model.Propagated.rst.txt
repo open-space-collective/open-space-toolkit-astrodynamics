@@ -19,6 +19,7 @@ ostk.astrodynamics.trajectory.orbit.model.Propagated
 
    .. autosummary::
    
+      ~Propagated.as_composite
       ~Propagated.as_kepler
       ~Propagated.as_propagated
       ~Propagated.as_sgp4
@@ -30,6 +31,7 @@ ostk.astrodynamics.trajectory.orbit.model.Propagated
       ~Propagated.get_maneuvers
       ~Propagated.get_propagator
       ~Propagated.get_revolution_number_at_epoch
+      ~Propagated.is_composite
       ~Propagated.is_kepler
       ~Propagated.is_propagated
       ~Propagated.is_sgp4

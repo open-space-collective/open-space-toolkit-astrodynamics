@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='UTF-8' standalone='no'?>
 <doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.8.17">
-  <compounddef id="namespaceostk_1_1astrodynamics_1_1solver_1_1_0d137" kind="namespace" language="C++">
-    <compoundname>ostk::astrodynamics::solver::@137</compoundname>
+  <compounddef id="namespaceostk_1_1astrodynamics_1_1estimator_1_1_0d115" kind="namespace" language="C++">
+    <compoundname>ostk::astrodynamics::estimator::@115</compoundname>
     <briefdescription>
     </briefdescription>
     <detaileddescription>
     </detaileddescription>
-    <location file="src/OpenSpaceToolkit/Astrodynamics/Solvers/LeastSquaresSolver.cpp" line="28" column="1"/>
+    <location file="src/OpenSpaceToolkit/Astrodynamics/Estimator/TLESolver.cpp" line="79" column="1"/>
   </compounddef>
 </doxygen>

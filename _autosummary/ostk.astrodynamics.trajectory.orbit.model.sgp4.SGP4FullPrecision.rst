@@ -19,6 +19,7 @@ ostk.astrodynamics.trajectory.orbit.model.sgp4.SGP4FullPrecision
 
    .. autosummary::
    
+      ~SGP4FullPrecision.as_composite
       ~SGP4FullPrecision.as_kepler
       ~SGP4FullPrecision.as_propagated
       ~SGP4FullPrecision.as_sgp4
@@ -36,6 +37,7 @@ ostk.astrodynamics.trajectory.orbit.model.sgp4.SGP4FullPrecision
       ~SGP4FullPrecision.get_output_frame
       ~SGP4FullPrecision.get_raan
       ~SGP4FullPrecision.get_revolution_number_at_epoch
+      ~SGP4FullPrecision.is_composite
       ~SGP4FullPrecision.is_kepler
       ~SGP4FullPrecision.is_propagated
       ~SGP4FullPrecision.is_sgp4

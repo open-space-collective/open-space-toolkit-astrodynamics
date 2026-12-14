@@ -19,6 +19,7 @@ ostk.astrodynamics.trajectory.orbit.model.Tabulated
 
    .. autosummary::
    
+      ~Tabulated.as_composite
       ~Tabulated.as_kepler
       ~Tabulated.as_propagated
       ~Tabulated.as_sgp4
@@ -31,6 +32,7 @@ ostk.astrodynamics.trajectory.orbit.model.Tabulated
       ~Tabulated.get_interpolation_type
       ~Tabulated.get_interval
       ~Tabulated.get_revolution_number_at_epoch
+      ~Tabulated.is_composite
       ~Tabulated.is_kepler
       ~Tabulated.is_propagated
       ~Tabulated.is_sgp4

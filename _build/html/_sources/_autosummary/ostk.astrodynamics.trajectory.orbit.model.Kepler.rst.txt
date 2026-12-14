@@ -19,6 +19,7 @@ ostk.astrodynamics.trajectory.orbit.model.Kepler
 
    .. autosummary::
    
+      ~Kepler.as_composite
       ~Kepler.as_kepler
       ~Kepler.as_propagated
       ~Kepler.as_sgp4
@@ -33,6 +34,7 @@ ostk.astrodynamics.trajectory.orbit.model.Kepler
       ~Kepler.get_j4
       ~Kepler.get_perturbation_type
       ~Kepler.get_revolution_number_at_epoch
+      ~Kepler.is_composite
       ~Kepler.is_kepler
       ~Kepler.is_propagated
       ~Kepler.is_sgp4

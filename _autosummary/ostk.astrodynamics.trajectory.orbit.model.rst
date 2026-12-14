@@ -21,6 +21,7 @@
       :nosignatures:
    
       BrouwerLyddaneMean
+      Composite
       Kepler
       ModifiedEquinoctial
       Propagated
