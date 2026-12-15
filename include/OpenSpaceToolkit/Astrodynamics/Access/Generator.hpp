@@ -422,8 +422,9 @@ class Generator
     /// @details Precomputes each target's position and SEZ rotation in the central celestial object's frame, then
     /// samples the analysis interval once at the configured step: at each instant the observer position is
     /// transformed into that frame a single time and the visibility criterion is evaluated for all targets at once.
-    /// The state filter, if set, is applied per target. Coarse intervals are built while sampling the analysis interval, from each target's
-    /// visibility transitions, then refined with computePreciseCrossings if coarse is false.
+    /// The state filter, if set, is applied per target. Coarse intervals are built while sampling the analysis
+    /// interval, from each target's visibility transitions, then refined with computePreciseCrossings if coarse is
+    /// false.
     ///
     /// @param anInterval The time interval over which to compute accesses.
     /// @param someAccessTargets The fixed access targets. All must share the same VisibilityCriterion type.
