@@ -610,9 +610,11 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
         {
             for (Index i = 0; i < targetCount; ++i)
             {
-                const State fromState = someAccessTargets[i].getTrajectory().getStateAt(instant);
-
-                inAccess(i) = inAccess(i) && stateFilter(fromState, toTrajectoryState);
+                if (inAccess(i))
+                {
+                    const State fromState = someAccessTargets[i].getTrajectory().getStateAt(instant);
+                    inAccess(i) = stateFilter(fromState, toTrajectoryState);
+                }
             }
         }
 
