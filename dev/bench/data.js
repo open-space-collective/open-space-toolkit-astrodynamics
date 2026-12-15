@@ -1,0 +1,140 @@
+window.BENCHMARK_DATA = {
+  "lastUpdate": 1797370397238,
+  "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
+  "entries": {
+    "Benchmark": [
+      {
+        "commit": {
+          "author": {
+            "email": "vishwa2710@gmail.com",
+            "name": "Vishwa Shah",
+            "username": "vishwa2710"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c10e1d663d85cb9ec2923aebe4c71ceba6bdc11e",
+          "message": "perf: stream fixed-target access intervals and compare elevations in sine space (#771)\n\n* perf: stream fixed-target access intervals and compare elevations in sine space\n\nGenerator::computeAccessesForFixedTargets spent almost all of its time on the\ncoarse grid scan:\n\n- Visibility was stored in a dense (steps x targets) MatrixXi filled one row\n  per step. With column-major storage every row write is strided, and the\n  matrix is O(steps x targets) memory (3.5 GB for 10,000 targets over a day\n  at 1 s). Intervals are now built while stepping, from each target's\n  visibility transitions, with O(targets) memory.\n- The ElevationInterval filter re-normalized every target direction and\n  allocated three 3xN temporaries at every step, then took an asin per\n  target. Directions are now normalized once, and the bounds are compared in\n  sine space (elevation is monotonic in its sine over [-90, 90] deg).\n\nAccesses are unchanged (bit-identical on 10,000 targets over 24 h at 60, 10\nand 1 s steps). 10,000 targets, 24 h, elevation 60-90 deg, Release: 5.83 s ->\n0.53 s at a 10 s step, 35.4 s -> 4.6 s at a 1 s step.\n\nAdds a test checking the batched coarse intervals against a brute-force\nper-instant elevation oracle, including runs open at both ends of the\nanalysis interval and passes split by an upper elevation bound.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* perf: vectorize the fixed-target elevation interval filter\n\nEvaluate the elevation bounds of all targets with one (targets x 3) matrix-vector\nproduct and element-wise array operations, using precomputed target directions\nand norms, and compare against sin(bound) * range to avoid a division. About\n1.4x faster than the per-target loop on 10,000 targets.\n\nAlso address review comments: drop the coarse-interval oracle test and an\nobsolete comment, and trim the computeAccessesForFixedTargets documentation.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* Apply batched suggestions from code review\n\nCo-authored-by: Antoine Paletta <98616558+apaletta3@users.noreply.github.com>\n\n* docs: align the Access Generator Python docstrings with Generator.hpp\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs: AccessTarget position is only defined for fixed targets\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor: remove the unused Generator::ComputeIntervals\n\nThe fixed-target path now builds access intervals while stepping, so the private\nhelper that converted a dense in-access flag series into intervals has no callers.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* style: clang-format Generator.cpp\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* Apply suggestion from @apaletta3\n\nCo-authored-by: Antoine Paletta <98616558+apaletta3@users.noreply.github.com>\n\n* style: clang-format Generator.hpp\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\nCo-authored-by: Antoine Paletta <98616558+apaletta3@users.noreply.github.com>",
+          "timestamp": "2026-12-15T13:10:03-08:00",
+          "tree_id": "5480f135ee148a4ffb5f66dbe29a52bfdb63f525",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/c10e1d663d85cb9ec2923aebe4c71ceba6bdc11e"
+        },
+        "date": 1797370396388,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 409098695.4999835,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 198727436.70000005 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 257.39865633333164,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 257.3065326666667 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1107.6202039999998,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1107.5340716666667 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 46.70572766663857,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 46.67747933333347 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 1220833608.5999918,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 1220760835.4000006 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 3365218998.299997,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3365106149.599999 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 3340781947.500011,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3340648209.499999 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 3445252545.5000114,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3445133583.399999 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.327832755999907,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.32781069900001114 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.1280452870000772,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.1279947759999942 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.207520734999889,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.2074619290000044 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 1.5760595400000739,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.5759969689999878 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 3.1440748490001624,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 3.1426709110000104 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 2.84516178399997,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.8449903450000136 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 2.77056652400006,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.7704631639999775 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 39.744801262000124,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 39.74298515199999 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.011664816000006795,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.01166371899998353 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 11.29590115107044,
+            "unit": "us/iter",
+            "extra": "iterations: 61508\ncpu: 11.295417197763078 us\nthreads: 1"
+          }
+        ]
+      }
+    ]
+  }
+}
