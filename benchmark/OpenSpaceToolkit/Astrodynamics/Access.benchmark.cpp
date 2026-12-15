@@ -231,12 +231,23 @@ static void benchmarkTabulatedGcrf1Target2Weeks(benchmark::State& state)
 
 // Scenario 3: tabulated model with ITRF output frame, 100 targets, one-week window, elevation-interval criterion. The
 // satellite state is computed once per step and shared across all targets (vectorized).
-static void benchmarkTabulatedItrf100Targets1Week(benchmark::State& state)
+static void benchmarkTabulatedItrf100Targets1Week(benchmark::State& state, const bool withStateFilter)
 {
     static const Trajectory trajectory = MakeTabulatedTrajectory(Frame::ITRF());
     static const Array<AccessTarget> targets = MakeElevationTargets(100);
 
-    const Generator generator = {REFERENCE_ENVIRONMENT};
+    Generator generator = {REFERENCE_ENVIRONMENT};
+    if (withStateFilter)
+    {
+        // A pass-through filter keeps the accesses and crossing refinement the same in both runs.
+        generator.setStateFilter(
+            [](const State&, const State&)
+            {
+                return true;
+            }
+        );
+    }
+
     const Interval interval = Interval::Closed(REFERENCE_START_INSTANT, REFERENCE_END_INSTANT);
 
     for (auto _ : state)
@@ -258,7 +269,12 @@ BENCHMARK(benchmarkTabulatedGcrf1Target2Weeks)
     ->Iterations(TABULATED_ITERATIONS)
     ->Unit(benchmark::kMillisecond);
 
-BENCHMARK(benchmarkTabulatedItrf100Targets1Week)
+BENCHMARK_CAPTURE(benchmarkTabulatedItrf100Targets1Week, withoutStateFilter, false)
     ->Name("Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation")
+    ->Iterations(TABULATED_ITERATIONS)
+    ->Unit(benchmark::kMillisecond);
+
+BENCHMARK_CAPTURE(benchmarkTabulatedItrf100Targets1Week, withStateFilter, true)
+    ->Name("Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation + state filter")
     ->Iterations(TABULATED_ITERATIONS)
     ->Unit(benchmark::kMillisecond);

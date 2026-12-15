@@ -803,6 +803,38 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Access_Generator, ComputeAccesses_4)
     }
 }
 
+TEST_F(OpenSpaceToolkit_Astrodynamics_Access_Generator, StateFilterSkipsHiddenFixedTargets)
+{
+    const auto criterion =
+        VisibilityCriterion::FromElevationInterval(ostk::mathematics::object::Interval<double>::Closed(0.0, 90.0));
+    const double radius = defaultEarthSPtr_->getEquatorialRadius().inMeters();
+    const Position visiblePosition = Position::Meters({radius, 0.0, 0.0}, Frame::ITRF());
+    const Array<AccessTarget> targets = {
+        AccessTarget::FromPosition(criterion, Position::Meters({-radius, 0.0, 0.0}, Frame::ITRF())),
+        AccessTarget::FromPosition(criterion, visiblePosition),
+    };
+    // Only the second target sees the observer. Keep it off zenith to avoid the upper elevation bound.
+    const Trajectory observer =
+        Trajectory::Position(Position::Meters({radius + 500000.0, 100000.0, 0.0}, Frame::ITRF()));
+    const Interval interval = Interval::Closed(Instant::J2000(), Instant::J2000() + Duration::Minutes(2.0));
+
+    Array<Instant> filteredInstants = Array<Instant>::Empty();
+    const auto stateFilter = [&filteredInstants, &visiblePosition](const State& aFromState, const State&) -> bool
+    {
+        EXPECT_EQ(aFromState.getPosition(), visiblePosition);
+        filteredInstants.add(aFromState.getInstant());
+        return false;
+    };
+
+    const Generator generator = {defaultEnvironment_, defaultStep_, defaultTolerance_, {}, stateFilter};
+    const auto accesses = generator.computeAccesses(interval, targets, observer, true);
+
+    EXPECT_EQ(filteredInstants, interval.generateGrid(defaultStep_));
+    ASSERT_EQ(accesses.getSize(), 2);
+    EXPECT_TRUE(accesses[0].isEmpty());
+    EXPECT_TRUE(accesses[1].isEmpty());
+}
+
 TEST_F(OpenSpaceToolkit_Astrodynamics_Access_Generator, ComputeAccesses)
 {
     {
