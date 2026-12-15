@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <optional>
+#include <vector>
 
 #include <OpenSpaceToolkit/Core/Container/Triple.hpp>
 
@@ -22,11 +23,9 @@ using ostk::core::container::Triple;
 using ostk::mathematics::geometry::d3::object::Point;
 using ostk::mathematics::geometry::d3::object::Segment;
 using ostk::mathematics::object::MatrixXd;
-using ostk::mathematics::object::MatrixXi;
 using ostk::mathematics::object::Vector2d;
 using ostk::mathematics::object::Vector3d;
 using ostk::mathematics::object::VectorXd;
-using ostk::mathematics::object::VectorXi;
 using ArrayXb = Eigen::Array<bool, Eigen::Dynamic, 1>;
 
 using ostk::physics::coordinate::Frame;
@@ -442,19 +441,6 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
         return {azimuth_rad, elevation_rad, range_m};
     };
 
-    const auto computeElevations = [&fromPositionCoordinates_ITRF](const Vector3d& aToPositionCoordinates_ITRF
-                                   ) -> VectorXd
-    {
-        const MatrixXd dx = (-fromPositionCoordinates_ITRF).colwise() + aToPositionCoordinates_ITRF;
-        const MatrixXd fromPositionDirection_ITRF = fromPositionCoordinates_ITRF.colwise().normalized();
-
-        // columnwise dot product of dx and fromPositionDirection_ITRF
-        const VectorXd dx_Z =
-            (dx.cwiseProduct(fromPositionDirection_ITRF)).colwise().sum().array() / dx.colwise().norm().array();
-
-        return dx_Z.array().asin();
-    };
-
     std::function<ArrayXb(const MatrixXd&, const Vector3d&, const Instant&)> visibilityCriterionFilter;
 
     if (allAccessTargetsHaveAERIntervals)
@@ -565,20 +551,44 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             elevationUpperBounds(i) = visibilityCriterion.elevation.getUpperBound();
         }
 
-        visibilityCriterionFilter = [elevationLowerBounds, elevationUpperBounds, &computeElevations](
+        // The sine function of the elevation is monotonic increasing over [-90, 90] deg, so the bounds are compared in
+        // sine space: this avoids a per-target asin, which is computationally expensive.
+        //
+        // With r the target position, u = r / |r| and s the satellite position, the target-to-satellite vector is
+        // d = s - r, so d.u = s.u - |r| and |d|^2 = |s|^2 - 2 |r| (s.u) + |r|^2. The only per-step product is then the
+        // (targets x 3) * 3 matrix-vector product s.u, and the rest are element-wise array operations. The bounds are
+        // compared as d.u against sin(bound) |d| (|d| > 0), which avoids a division.
+        const MatrixXd fromPositionDirections_ITRF = fromPositionCoordinates_ITRF.colwise().normalized().transpose();
+        const Eigen::ArrayXd fromPositionNorms = fromPositionCoordinates_ITRF.colwise().norm().transpose().array();
+        const Eigen::ArrayXd fromPositionSquaredNorms = fromPositionNorms.square();
+        const Eigen::ArrayXd sinElevationLowerBounds = elevationLowerBounds.array().sin();
+        const Eigen::ArrayXd sinElevationUpperBounds = elevationUpperBounds.array().sin();
+
+        visibilityCriterionFilter = [fromPositionDirections_ITRF,
+                                     fromPositionNorms,
+                                     fromPositionSquaredNorms,
+                                     sinElevationLowerBounds,
+                                     sinElevationUpperBounds](
                                         const MatrixXd& aFromPositionCoordinates_ITRF,
                                         const Vector3d& aToPositionCoordinates_ITRF,
                                         const Instant& anInstant
                                     )
         {
-            (void)anInstant;
             (void)aFromPositionCoordinates_ITRF;
+            (void)anInstant;
 
-            const VectorXd elevations = computeElevations(aToPositionCoordinates_ITRF);
+            const Eigen::ArrayXd toPositionProjections =
+                (fromPositionDirections_ITRF * aToPositionCoordinates_ITRF).array();
 
-            return (elevations.array() > elevationLowerBounds.array() &&
-                    elevations.array() < elevationUpperBounds.array())
-                .eval();
+            const Eigen::ArrayXd sinElevationNumerators = toPositionProjections - fromPositionNorms;
+            const Eigen::ArrayXd ranges = (aToPositionCoordinates_ITRF.squaredNorm() -
+                                           2.0 * fromPositionNorms * toPositionProjections + fromPositionSquaredNorms)
+                                              .sqrt();
+
+            return ArrayXb(
+                (sinElevationNumerators > sinElevationLowerBounds * ranges) &&
+                (sinElevationNumerators < sinElevationUpperBounds * ranges)
+            );
         };
     }
     else
@@ -588,7 +598,11 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
 
     const Array<Instant> instants = anInterval.generateGrid(this->step_);
 
-    MatrixXi inAccessPerTarget = MatrixXi::Zero(instants.getSize(), targetCount);
+    Array<Array<physics::time::Interval>> accessIntervalsPerTarget =
+        Array<Array<physics::time::Interval>>(targetCount, Array<physics::time::Interval>::Empty());
+
+    ArrayXb previousInAccess = ArrayXb::Constant(targetCount, false);
+    std::vector<Index> accessStartIndices(targetCount, 0);
 
     // Bind the state filter once, rather than copying the std::function on every step.
     const std::function<bool(const State&, const State&)>& stateFilter = this->stateFilter_;
@@ -616,15 +630,38 @@ Array<Array<Access>> Generator::computeAccessesForFixedTargets(
             }
         }
 
-        inAccessPerTarget.row(index) = inAccess.cast<int>().transpose();
+        // Each visible run becomes a closed interval, from its first to its last visible grid instant.
+        for (Index i = 0; i < targetCount; ++i)
+        {
+            if (inAccess(i) == previousInAccess(i))
+            {
+                continue;
+            }
+
+            if (inAccess(i))
+            {
+                accessStartIndices[i] = index;
+            }
+            else
+            {
+                accessIntervalsPerTarget[i].add(
+                    physics::time::Interval::Closed(instants[accessStartIndices[i]], instants[index - 1])
+                );
+            }
+        }
+
+        previousInAccess = inAccess;
     }
 
-    Array<Array<physics::time::Interval>> accessIntervalsPerTarget =
-        Array<Array<physics::time::Interval>>(targetCount, Array<physics::time::Interval>::Empty());
-
+    // Close the accesses still open at the last grid instant.
     for (Index i = 0; i < targetCount; ++i)
     {
-        accessIntervalsPerTarget[i] = ComputeIntervals(inAccessPerTarget.col(i), instants);
+        if (previousInAccess(i))
+        {
+            accessIntervalsPerTarget[i].add(
+                physics::time::Interval::Closed(instants[accessStartIndices[i]], instants.getLast())
+            );
+        }
     }
 
     if (!coarse)
@@ -895,48 +932,6 @@ Array<physics::time::Interval> Generator::computePreciseCrossings(
     }
 
     return preciseAccessIntervals;
-}
-
-Array<physics::time::Interval> Generator::ComputeIntervals(const VectorXi& inAccess, const Array<Instant>& instants)
-{
-    Array<physics::time::Interval> accessIntervals = Array<physics::time::Interval>::Empty();
-
-    VectorXi padded = VectorXi::Zero(inAccess.size() + 2);  // adding zeros to start and end
-    padded.segment(1, inAccess.size()) = inAccess;
-
-    const Index paddedSize = padded.size() - 1;
-    const VectorXi diff = padded.tail(paddedSize) - padded.head(paddedSize);
-
-    std::optional<Instant> startInstant;
-
-    for (Eigen::Index j = 0; j < diff.size() - 1; ++j)
-    {
-        if (!diff[j])
-        {
-            continue;
-        }
-
-        if (diff[j] == 1)
-        {
-            startInstant = instants[j];
-        }
-
-        if (diff[j] == -1)
-        {
-            const Instant endInstant = instants[j - 1];
-
-            accessIntervals.add(physics::time::Interval::Closed(startInstant.value(), endInstant));
-        }
-    }
-
-    // account for last partial interval
-
-    if (diff.tail<1>().value() == -1)
-    {
-        accessIntervals.add(physics::time::Interval::Closed(startInstant.value(), instants.getLast()));
-    }
-
-    return accessIntervals;
 }
 
 Access Generator::GenerateAccess(
