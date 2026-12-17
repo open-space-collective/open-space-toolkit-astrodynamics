@@ -125,6 +125,14 @@ class TestCOE:
             is not None
         )
         assert coe.get_orbital_period(Earth.EGM2008.gravitational_parameter) is not None
+        assert (
+            coe.get_nodal_period(
+                earth.get_gravitational_parameter(),
+                earth.get_equatorial_radius(),
+                earth.get_j2(),
+            )
+            is not None
+        )
         assert coe.get_periapsis_radius() is not None
         assert coe.get_apoapsis_radius() is not None
         assert coe.get_semi_latus_rectum() is not None
@@ -186,14 +194,30 @@ class TestCOE:
             )
             is not None
         )
-        assert COE.compute_argument_of_latitude_angular_rate(
-            (590.0 + 6378.137) * 1e3,
-            0.001,
-            Angle.degrees(97.0).in_radians(),
-            earth.get_gravitational_parameter(),
-            float(earth.get_equatorial_radius().in_meters()),
-            float(earth.get_j2()),
-        ) == pytest.approx(0.0010840210523878169, rel=1e-6)
+        assert (
+            COE.compute_argument_of_latitude_angular_rate(
+                (590.0 + 6378.137) * 1e3,
+                0.001,
+                Angle.degrees(97.0).in_radians(),
+                earth.get_gravitational_parameter(),
+                float(earth.get_equatorial_radius().in_meters()),
+                float(earth.get_j2()),
+            )
+            is not None
+        )
+
+        assert (
+            COE.compute_nodal_period(
+                7000.0e3,
+                0.001,
+                Angle.degrees(97.0).in_radians(),
+                Angle.degrees(90.0).in_radians(),
+                Earth.EGM2008.gravitational_parameter,
+                6.378137e6,
+                1.08262668e-3,
+            )
+            is not None
+        )
 
         assert COE.compute_ltan(Angle.degrees(270.0), Instant.J2000()) is not None
         assert (

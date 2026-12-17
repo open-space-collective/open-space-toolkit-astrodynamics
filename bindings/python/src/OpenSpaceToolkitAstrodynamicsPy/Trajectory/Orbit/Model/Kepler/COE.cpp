@@ -353,7 +353,9 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_COE(na
             "get_orbital_period",
             &COE::getOrbitalPeriod,
             R"doc(
-               Get the orbital period of the COE.
+               Get the Keplerian orbital period of the COE, computed from the semi-major axis using two-body dynamics only.
+
+               Does not account for any perturbations (e.g. J2, drag, third bodies).
 
                Args:
                   gravitational_parameter (double): The gravitational parameter of the central body.
@@ -362,6 +364,27 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_COE(na
                   Duration: The orbital period of the COE.
             )doc",
             arg("gravitational_parameter")
+        )
+
+        .def(
+            "get_nodal_period",
+            &COE::getNodalPeriod,
+            R"doc(
+               Get the nodal period (time between successive ascending node crossings) of the COE.
+
+               Accounts for J2 perturbations, including the J2-induced precession of the node.
+
+               Args:
+                  gravitational_parameter (Derived): The gravitational parameter of the central body.
+                  equatorial_radius (Length): The equatorial radius of the central body.
+                  j2 (float): The second zonal harmonic coefficient of the central body.
+
+               Returns:
+                  Duration: The nodal period of the COE.
+            )doc",
+            arg("gravitational_parameter"),
+            arg("equatorial_radius"),
+            arg("j2")
         )
 
         .def(
@@ -743,7 +766,9 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_COE(na
             "compute_orbital_period",
             &COE::ComputeOrbitalPeriod,
             R"doc(
-                Compute the orbital period from the semi-major axis.
+                Compute the Keplerian orbital period from the semi-major axis, using two-body dynamics only.
+
+                Does not account for any perturbations (e.g. J2, drag, third bodies).
 
                 Args:
                     semi_major_axis (float): The semi-major axis. In meters.
@@ -801,6 +826,36 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_COE(na
             arg("semi_major_axis"),
             arg("eccentricity"),
             arg("inclination"),
+            arg("gravitational_parameter"),
+            arg("equatorial_radius"),
+            arg("j2")
+        )
+
+        .def_static(
+            "compute_nodal_period",
+            &COE::ComputeNodalPeriod,
+            R"doc(
+                Compute the nodal period (time between successive ascending node crossings) including J2 perturbations.
+
+                Accounts for J2 perturbations, including the J2-induced precession of the node.
+                Valid for near-circular orbits (eccentricity close to, but not equal to, zero).
+
+                Args:
+                    semi_major_axis (float): The semi-major axis. In meters.
+                    eccentricity (float): The eccentricity.
+                    inclination (float): The inclination. In radians.
+                    argument_of_periapsis (float): The argument of periapsis. In radians.
+                    gravitational_parameter (Derived): The gravitational parameter of the central body.
+                    equatorial_radius (float): The equatorial radius of the central body. In meters.
+                    j2 (float): The second zonal harmonic coefficient of the central body.
+
+                Returns:
+                    float: The nodal period. In seconds.
+            )doc",
+            arg("semi_major_axis"),
+            arg("eccentricity"),
+            arg("inclination"),
+            arg("argument_of_periapsis"),
             arg("gravitational_parameter"),
             arg("equatorial_radius"),
             arg("j2")
