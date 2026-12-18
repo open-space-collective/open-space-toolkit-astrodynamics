@@ -417,6 +417,36 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
         EXPECT_NEAR(j2MeanElements[0] - kaulaPerturbations[0], meanElements[0], 1e-6);
         EXPECT_TRUE((j2MeanElements - kaulaPerturbations).tail<5>().isApprox(meanElements.tail<5>(), 1e-12));
     }
+
+    {
+        // The conversion converges, and inverts the mean to osculating mapping, up to the maximum degree, at low,
+        // polar and retrograde inclinations
+        for (const double inclination : {0.4, 1.5707963267948966, 2.6})
+        {
+            const EcksteinUstinovKaula meanElements = {
+                Length::Meters(6900000.0),
+                Angle::Radians(1.2),
+                0.0003,
+                -0.0009,
+                Angle::Radians(inclination),
+                Angle::Radians(2.1),
+                epoch_,
+                EcksteinUstinovKaula::MaximumDegree,
+            };
+
+            const COE osculatingCOE = meanElements.toCOE();
+
+            const EcksteinUstinovKaula recoveredMeanElements =
+                EcksteinUstinovKaula::COE(osculatingCOE, epoch_, EcksteinUstinovKaula::MaximumDegree);
+
+            EXPECT_NEAR(6900000.0, recoveredMeanElements.getSemiMajorAxis().inMeters(), 1e-5) << inclination;
+            EXPECT_NEAR(1.2, recoveredMeanElements.getArgumentOfLatitude().inRadians(), 1e-11) << inclination;
+            EXPECT_NEAR(0.0003, recoveredMeanElements.getEccentricityX(), 1e-11) << inclination;
+            EXPECT_NEAR(-0.0009, recoveredMeanElements.getEccentricityY(), 1e-11) << inclination;
+            EXPECT_NEAR(inclination, recoveredMeanElements.getInclination().inRadians(), 1e-11) << inclination;
+            EXPECT_NEAR(2.1, recoveredMeanElements.getRaan().inRadians(), 1e-11) << inclination;
+        }
+    }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula, MeanElementsAreSmooth)

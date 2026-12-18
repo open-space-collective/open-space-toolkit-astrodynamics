@@ -1,9 +1,9 @@
 /// Apache License 2.0
 
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <fstream>
-#include <limits>
 #include <map>
 #include <mutex>
 #include <vector>
@@ -243,142 +243,169 @@ const GeopotentialCoefficients& GetGeopotentialCoefficients(const EarthGravitati
         .first->second;
 }
 
-/// @brief Normalized inclination functions F(l, m, p)(i) and their derivatives with respect to the inclination.
+/// @brief Fully normalized inclination functions F(l, m, p)(i) and their derivatives with respect to the inclination.
 ///
-/// Port of FLMPCC / NFACT / BINO (Y.M. Wang 1990, modified by C. Hwang 1999).
+/// On a circular orbit of inclination i, a fully normalized solid harmonic of degree l and order m, evaluated at the
+/// argument of latitude u, is a trigonometric polynomial of degree l in u (Kaula, 1966, Section 3.2):
 ///
-/// @ref N.V. Emeljanov et al., Manuscripta Geodaetica, 1989, Vol. 14, No. 2, Eq. (2), p. 78.
+///   Pbar(l, m)(sin(phi)) exp(j m (lambda - lambda_node)) = sum_k c(l, m, k)(i) exp(j k u),  k = l - 2p,
+///
+/// where phi and lambda are the latitude and longitude of the point and lambda_node the longitude of the ascending
+/// node. The normalized inclination functions are F(l, m, p) = c(l, m, l - 2p) for l - m even and j c(l, m, l - 2p) for
+/// l - m odd. They are obtained exactly (to rounding) from a discrete Fourier transform of the left-hand side on 2 (L +
+/// 1) points, which is evaluated with the stable three-term recursion of the normalized Legendre functions. Unlike the
+/// explicit sum over binomial coefficients, this does not lose accuracy with the degree.
 class InclinationFunctions
 {
    public:
     InclinationFunctions(const double& anInclination, const Size& aDegree)
         : degree_(aDegree),
-          values_(Count(aDegree), 0.0),
-          derivatives_(Count(aDegree), 0.0)
+          values_(Offset(aDegree + 1, 0, aDegree), 0.0),
+          derivatives_(Offset(aDegree + 1, 0, aDegree), 0.0)
     {
+        using Complex = std::complex<double>;
+
         const Size L = aDegree;
+        const Size stride = L + 1;
 
-        const double phi = anInclination / 2.0;
-        const double S = std::sin(phi);
-        const double C = std::cos(phi);
-        const double T = std::tan(phi);
+        const double sinI = std::sin(anInclination);
+        const double cosI = std::cos(anInclination);
 
-        // Normalized factor D(l, m, p) = (l + m)! / 2^l / p! / (l - p)! * N(l, m) * C^(3l - m - 2p) * S^(m - l + 2p)
+        // Q(l, m) = Pbar(l, m)(z) / cos(phi)^m, with z = sin(phi), follows the same three-term recursion in l as
+        // Pbar(l, m): Q(l, m) = alpha(l, m) z Q(l - 1, m) - beta(l, m) Q(l - 2, m), starting from Q(m, m)
 
-        std::vector<double> D(Count(L), 0.0);
+        std::vector<double> diagonal(stride, 1.0);  // Q(m, m)
+        std::vector<double> alpha(stride * stride, 0.0);
+        std::vector<double> beta(stride * stride, 0.0);
 
-        D[index(0, 0, 0)] = std::sqrt(2.0);
-
-        for (Size l = 1; l <= L; ++l)
+        for (Size m = 0; m <= L; ++m)
         {
-            const double ld = static_cast<double>(l);
+            const double mf = static_cast<double>(m);
 
-            D[index(l, 0, 0)] =
-                D[index(l - 1, 0, 0)] / 2.0 * C * C / T * std::sqrt((2.0 * ld + 1.0) / (2.0 * ld - 1.0));
-
-            for (Size m = 0; m <= l; ++m)
+            if (m > 0)
             {
-                const double md = static_cast<double>(m);
+                diagonal[m] = diagonal[m - 1] * ((m == 1) ? std::sqrt(3.0) : std::sqrt((2.0 * mf + 1.0) / (2.0 * mf)));
+            }
 
-                if (m > 0)
+            for (Size l = m + 1; l <= L; ++l)
+            {
+                const double lf = static_cast<double>(l);
+
+                alpha[l * stride + m] = std::sqrt((2.0 * lf - 1.0) * (2.0 * lf + 1.0) / ((lf - mf) * (lf + mf)));
+                beta[l * stride + m] = (l == m + 1) ? 0.0
+                                                    : std::sqrt(
+                                                          (2.0 * lf + 1.0) * (lf + mf - 1.0) * (lf - mf - 1.0) /
+                                                          ((lf - mf) * (lf + mf) * (2.0 * lf - 3.0))
+                                                      );
+            }
+        }
+
+        std::vector<double> q(stride * stride, 0.0);   // Q(l, m)
+        std::vector<double> dq(stride * stride, 0.0);  // dQ(l, m) / dz
+        std::vector<Complex> xPowers(stride);
+        std::vector<Complex> phases(2 * L + 1);  // exp(-j k u), k = -L..L
+
+        // The 2 (L + 1) nodes u = -pi/2 + pi (n + 1/2) / (L + 1) resolve trigonometric polynomials of degree L exactly.
+        // Since u -> pi - u leaves z unchanged and maps x to -conj(x), the left-hand side satisfies
+        // f(pi - u) = (-1)^m conj(f(u)), so that the nodes in (-pi/2, pi/2) suffice: their contribution is doubled,
+        // keeping the real part for l - m even and the imaginary part for l - m odd.
+
+        const double weight = 1.0 / static_cast<double>(L + 1);  // 2 / (number of nodes)
+
+        for (Size node = 0; node <= L; ++node)
+        {
+            const double u = -0.5 * M_PI + M_PI * (static_cast<double>(node) + 0.5) / static_cast<double>(L + 1);
+            const double sinU = std::sin(u);
+            const double cosU = std::cos(u);
+
+            // Unit position in the frame of the ascending node: x = cos(phi) exp(j (lambda - lambda_node))
+            const double z = sinI * sinU;
+            const Complex x = {cosU, cosI * sinU};
+            const double dzdi = cosI * sinU;
+            const Complex dxdi = {0.0, -sinI * sinU};
+
+            xPowers[0] = 1.0;
+            for (Size m = 1; m <= L; ++m)
+            {
+                xPowers[m] = xPowers[m - 1] * x;
+            }
+
+            const Complex phaseStep = std::polar(1.0, -u);
+            phases[L] = 1.0;
+            for (Size k = 1; k <= L; ++k)
+            {
+                phases[L + k] = phases[L + k - 1] * phaseStep;
+                phases[L - k] = std::conj(phases[L + k]);
+            }
+
+            for (Size m = 0; m <= L; ++m)
+            {
+                q[m * stride + m] = diagonal[m];
+                dq[m * stride + m] = 0.0;
+
+                for (Size l = m + 1; l <= L; ++l)
                 {
-                    D[index(l, m, 0)] = D[index(l, m - 1, 0)] * T * std::sqrt((ld + md) / (ld - md + 1.0));
+                    const double qPrevious = q[(l - 1) * stride + m];
+                    const double qPreviousPrevious = (l == m + 1) ? 0.0 : q[(l - 2) * stride + m];
+                    const double dqPrevious = dq[(l - 1) * stride + m];
+                    const double dqPreviousPrevious = (l == m + 1) ? 0.0 : dq[(l - 2) * stride + m];
+
+                    q[l * stride + m] =
+                        alpha[l * stride + m] * z * qPrevious - beta[l * stride + m] * qPreviousPrevious;
+                    dq[l * stride + m] = alpha[l * stride + m] * (qPrevious + z * dqPrevious) -
+                                         beta[l * stride + m] * dqPreviousPrevious;
                 }
-
-                for (Size p = 1; p <= l; ++p)
-                {
-                    const double pd = static_cast<double>(p);
-
-                    D[index(l, m, p)] = D[index(l, m, p - 1)] * (ld - pd + 1.0) / pd * T * T;
-                }
             }
-        }
 
-        for (Size l = 0; l <= L; ++l)
-        {
-            for (Size p = 0; p <= l; ++p)
+            for (Size l = 2; l <= L; ++l)
             {
-                D[index(l, 0, p)] /= std::sqrt(2.0);
-            }
-        }
-
-        // Binomial coefficients C(n, k), n <= 2L
-
-        const Size binomialSize = 2 * L + 1;
-        std::vector<double> binomial(binomialSize * binomialSize, 0.0);
-
-        const auto binomialCoefficient = [&binomial, binomialSize](const Size& n, const Size& k) -> double
-        {
-            return binomial[n * binomialSize + k];
-        };
-
-        for (Size n = 0; n <= 2 * L; ++n)
-        {
-            binomial[n * binomialSize] = 1.0;
-
-            for (Size k = 1; k <= n; ++k)
-            {
-                binomial[n * binomialSize + k] =
-                    binomial[n * binomialSize + k - 1] * static_cast<double>(n - k + 1) / static_cast<double>(k);
-            }
-        }
-
-        for (Size l = 2; l <= L; ++l)
-        {
-            const int li = static_cast<int>(l);
-
-            for (Size p = 0; p <= l; ++p)
-            {
-                const int pi = static_cast<int>(p);
-                const int j2 = 2 * li - 2 * pi;
-
                 for (Size m = 0; m <= l; ++m)
                 {
-                    const int mi = static_cast<int>(m);
+                    const bool isEven = ((l - m) % 2) == 0;
 
-                    const int ie = (li - mi + 1) / 2;
-                    const int j0 = std::max(li - 2 * pi - mi, 0);
-                    const int j1 = std::min(li - mi, j2);
+                    const double qlm = q[l * stride + m];
+                    const double dqlm = dq[l * stride + m];
 
-                    double s0 = std::pow(S, 2 * j0);
-                    double c0 = std::pow(C, 2 * j0);
+                    // f = Q x^m and df/di
+                    const Complex value = qlm * xPowers[m];
+                    const Complex derivative =
+                        dqlm * dzdi * xPowers[m] +
+                        ((m > 0) ? (qlm * static_cast<double>(m) * xPowers[m - 1] * dxdi) : Complex(0.0));
 
-                    double sum = 0.0;
-                    double derivativeSum = 0.0;
+                    double* valueRow = &values_[Offset(l, m, L)];
+                    double* derivativeRow = &derivatives_[Offset(l, m, L)];
 
-                    for (int j = j0; j <= j1; ++j)
+                    for (Size p = 0; p <= l; ++p)
                     {
-                        const double xx = ((j % 2 == 0) ? 1.0 : -1.0) * binomialCoefficient(j2, j) *
-                                          binomialCoefficient(2 * pi, li - mi - j) * s0 / c0;
+                        // F = Re(c) for l - m even, F = -Im(c) for l - m odd, with c = sum of f exp(-j k u)
+                        const Complex& phase = phases[L + l - 2 * p];
 
-                        sum += xx;
-
-                        const double cc = -static_cast<double>(3 * li - mi - 2 * pi - 2 * j) * S / C / 2.0 +
-                                          static_cast<double>(mi - li + 2 * pi + 2 * j) * C / S / 2.0;
-
-                        derivativeSum += xx * cc;
-
-                        s0 *= S * S;
-                        c0 *= C * C;
+                        if (isEven)
+                        {
+                            valueRow[p] += weight * (value.real() * phase.real() - value.imag() * phase.imag());
+                            derivativeRow[p] +=
+                                weight * (derivative.real() * phase.real() - derivative.imag() * phase.imag());
+                        }
+                        else
+                        {
+                            valueRow[p] -= weight * (value.real() * phase.imag() + value.imag() * phase.real());
+                            derivativeRow[p] -=
+                                weight * (derivative.real() * phase.imag() + derivative.imag() * phase.real());
+                        }
                     }
-
-                    const double sign = (ie % 2 == 0) ? 1.0 : -1.0;
-
-                    values_[index(l, m, p)] = sign * sum * D[index(l, m, p)];
-                    derivatives_[index(l, m, p)] = sign * derivativeSum * D[index(l, m, p)];
                 }
             }
         }
     }
 
-    double value(const Size& l, const Size& m, const Size& p) const
+    double value(const Size& aDegree, const Size& anOrder, const Size& anIndex) const
     {
-        return values_[index(l, m, p)];
+        return values_[Offset(aDegree, anOrder, degree_) + anIndex];
     }
 
-    double derivative(const Size& l, const Size& m, const Size& p) const
+    double derivative(const Size& aDegree, const Size& anOrder, const Size& anIndex) const
     {
-        return derivatives_[index(l, m, p)];
+        return derivatives_[Offset(aDegree, anOrder, degree_) + anIndex];
     }
 
    private:
@@ -386,21 +413,24 @@ class InclinationFunctions
     std::vector<double> values_;
     std::vector<double> derivatives_;
 
-    static Size Count(const Size& aDegree)
+    // Index of F(l, m, 0) in a table up to degree L: (L + 1) values of p per (l, m), for every l' < l and m <= l'
+    static Size Offset(const Size& aDegree, const Size& anOrder, const Size& aMaximumDegree)
     {
-        return (aDegree + 1) * (aDegree + 1) * (aDegree + 1);
-    }
-
-    Size index(const Size& l, const Size& m, const Size& p) const
-    {
-        return (l * (degree_ + 1) + m) * (degree_ + 1) + p;
+        return ((aDegree * (aDegree + 1)) / 2 + anOrder) * (aMaximumDegree + 1);
     }
 };
 
-/// @brief Eccentricity (Hansen-Kaula) functions G(l, p, q)(e), q in {-1, 0, 1}, and their derivatives with respect to
-/// the eccentricity, computed by discrete Fourier transform.
+/// @brief Eccentricity functions G(l, p, q)(e) and their derivatives with respect to the eccentricity, for |q| <= 1.
 ///
-/// Port of GKAULAF / CFOUR (G. Balmino 1990), in double precision.
+/// The eccentricity functions are the Hansen coefficients X(n = -(l + 1), k = l - 2p)(k + q)(e) (Kaula, 1966, Section
+/// 3.3):
+///
+///   G(l, p, q) = 1 / (2 pi) integral over M of (a / r)^(l + 1) cos(k f - (k + q) M) dM
+///              = 1 / (2 pi) integral over E of (a / r)^l     cos(k f - (k + q) M) dE,
+///
+/// with f, E and M the true, eccentric and mean anomalies. The integrand is a smooth periodic function of E, so the
+/// trapezoidal rule on uniformly spaced eccentric anomalies converges geometrically, and no Kepler equation is solved.
+/// The derivatives are obtained by differentiating the integrand at constant E.
 class EccentricityFunctions
 {
    public:
@@ -408,116 +438,120 @@ class EccentricityFunctions
 
     EccentricityFunctions(const double& anEccentricity, const Size& aDegree)
         : degree_(aDegree),
-          values_((aDegree + 1) * (aDegree + 1) * (2 * qMaximum + 1), 0.0),
-          derivatives_((aDegree + 1) * (aDegree + 1) * (2 * qMaximum + 1), 0.0)
+          values_(Offset(aDegree + 1), 0.0),
+          derivatives_(Offset(aDegree + 1), 0.0)
     {
+        using Complex = std::complex<double>;
+
+        const Size L = aDegree;
         const double e = anEccentricity;
+        const double eta = std::sqrt(1.0 - e * e);
 
-        const Size pointCount =
-            static_cast<Size>(2 * qMaximum + 4 * (static_cast<int>(aDegree) + 1) + 2 + 2 * static_cast<int>(50.0 * e));
+        // The integrand has frequencies up to about (k + q) + (k + q) e (from exp(j (k + q) e sin(E))) and decays as
+        // (e / (1 + eta))^|j| beyond them: 2 (L + 2) nodes resolve the leading frequencies, the rest bounds the tail
+        const Size nodeCount = 2 * (L + 2) + 16 + static_cast<Size>(std::ceil(4.0 * static_cast<double>(L + 2) * e));
 
-        const double meanAnomalyStep = 2.0 * M_PI / static_cast<double>(pointCount);
-        const double oneMinusESquared = 1.0 - e * e;
-        const double rac = std::sqrt(oneMinusESquared);
+        std::vector<double> radiusPowers(nodeCount, 1.0);  // (a / r)^l
+        std::vector<double> inverseRadius(nodeCount);      // a / r
+        std::vector<double> cosE(nodeCount);
+        std::vector<double> sinE(nodeCount);
+        std::vector<Complex> trueAnomalyPhase(nodeCount);  // exp(j f)
+        std::vector<Complex> meanAnomalyPhase(nodeCount);  // exp(-j M)
 
-        std::vector<double> aOverR(pointCount);
-        std::vector<double> equationOfCenter(pointCount);  // v - M
-        std::vector<double> dvde(pointCount);              // dv/de
-        std::vector<double> dLogAOverRde(pointCount);      // d(log(a/r))/de
-        std::vector<double> cosM(pointCount);
-        std::vector<double> sinM(pointCount);
-
-        for (Size i = 0; i < pointCount; ++i)
+        for (Size node = 0; node < nodeCount; ++node)
         {
-            const double M = static_cast<double>(i) * meanAnomalyStep;
+            const double E = 2.0 * M_PI * static_cast<double>(node) / static_cast<double>(nodeCount);
 
-            const double E = SolveKeplerEquation(M, e);
-            const double cosE = std::cos(E);
-            const double sinE = std::sin(E);
-
-            aOverR[i] = 1.0 / (1.0 - e * cosE);
-
-            const double cosV = (cosE - e) * aOverR[i];
-            const double sinV = rac * sinE * aOverR[i];
-
-            dvde[i] = sinV * (aOverR[i] + 1.0 / oneMinusESquared);
-            dLogAOverRde[i] = aOverR[i] * cosV;
-            equationOfCenter[i] = std::atan2(sinV, cosV) - M;
-
-            cosM[i] = std::cos(M);
-            sinM[i] = std::sin(M);
+            cosE[node] = std::cos(E);
+            sinE[node] = std::sin(E);
+            inverseRadius[node] = 1.0 / (1.0 - e * cosE[node]);
+            trueAnomalyPhase[node] = Complex(cosE[node] - e, eta * sinE[node]) * inverseRadius[node];
+            meanAnomalyPhase[node] = std::polar(1.0, -(E - e * sinE[node]));
+            radiusPowers[node] = inverseRadius[node];  // (a / r)^(l - 1) before the first degree
         }
 
-        std::vector<double> f(pointCount);
-        std::vector<double> fPrime(pointCount);
+        // exp(j k f) for k = 0..L and exp(-j n M) for n = 0..L + 1, per node
+        std::vector<Complex> trueAnomalyPowers((L + 1) * nodeCount, 1.0);
+        std::vector<Complex> meanAnomalyPowers((L + 2) * nodeCount, 1.0);
 
-        for (Size l = 2; l <= aDegree; ++l)
+        for (Size node = 0; node < nodeCount; ++node)
         {
-            const double lPlusOne = static_cast<double>(l + 1);
+            for (Size k = 1; k <= L; ++k)
+            {
+                trueAnomalyPowers[k * nodeCount + node] =
+                    trueAnomalyPowers[(k - 1) * nodeCount + node] * trueAnomalyPhase[node];
+            }
+            for (Size n = 1; n <= L + 1; ++n)
+            {
+                meanAnomalyPowers[n * nodeCount + node] =
+                    meanAnomalyPowers[(n - 1) * nodeCount + node] * meanAnomalyPhase[node];
+            }
+        }
+
+        // exp(j k f) and exp(-j n M) for any sign of k and n
+        const auto trueAnomalyPower = [&](const int k, const Size node) -> Complex
+        {
+            const Complex power = trueAnomalyPowers[static_cast<Size>(std::abs(k)) * nodeCount + node];
+            return (k >= 0) ? power : std::conj(power);
+        };
+        const auto meanAnomalyPower = [&](const int n, const Size node) -> Complex
+        {
+            const Complex power = meanAnomalyPowers[static_cast<Size>(std::abs(n)) * nodeCount + node];
+            return (n >= 0) ? power : std::conj(power);
+        };
+
+        for (Size l = 2; l <= L; ++l)
+        {
+            const double lf = static_cast<double>(l);
+
+            for (Size node = 0; node < nodeCount; ++node)
+            {
+                radiusPowers[node] *= inverseRadius[node];
+            }
 
             for (Size p = 0; p <= l; ++p)
             {
-                const double k = static_cast<double>(static_cast<int>(l) - 2 * static_cast<int>(p));
+                const int k = static_cast<int>(l) - 2 * static_cast<int>(p);
 
-                for (Size i = 0; i < pointCount; ++i)
+                for (int q = -qMaximum; q <= qMaximum; ++q)
                 {
-                    const double argument = k * equationOfCenter[i];
-                    const double cosArgument = std::cos(argument);
-                    const double sinArgument = std::sin(argument);
-                    const double aOverRPower = std::pow(aOverR[i], lPlusOne);
+                    const int n = k + q;
 
-                    f[i] = aOverRPower * (cosArgument + sinArgument);
-                    fPrime[i] = aOverRPower * (k * (cosArgument - sinArgument) * dvde[i] +
-                                               lPlusOne * (cosArgument + sinArgument) * dLogAOverRde[i]);
+                    double value = 0.0;
+                    double derivative = 0.0;
+
+                    for (Size node = 0; node < nodeCount; ++node)
+                    {
+                        // exp(j (k f - n M))
+                        const Complex phase = trueAnomalyPower(k, node) * meanAnomalyPower(n, node);
+
+                        // d(k f - n M) / de at constant E, with df/de = (a / r) sin(E) / eta and dM/de = -sin(E)
+                        const double phaseDerivative = static_cast<double>(k) * inverseRadius[node] * sinE[node] / eta +
+                                                       static_cast<double>(n) * sinE[node];
+
+                        value += radiusPowers[node] * phase.real();
+                        // d(a / r)^l / de = l (a / r)^(l + 1) cos(E)
+                        derivative += radiusPowers[node] * (lf * inverseRadius[node] * cosE[node] * phase.real() -
+                                                            phaseDerivative * phase.imag());
+                    }
+
+                    const Size index = Offset(l) + 3 * p + static_cast<Size>(q + qMaximum);
+
+                    values_[index] = value / static_cast<double>(nodeCount);
+                    derivatives_[index] = derivative / static_cast<double>(nodeCount);
                 }
-
-                // Fourier coefficients: f = a0 + a1 cos(M) + b1 sin(M) + ...
-
-                double a0 = 0.0;
-                double a1 = 0.0;
-                double b1 = 0.0;
-                double a0Prime = 0.0;
-                double a1Prime = 0.0;
-                double b1Prime = 0.0;
-
-                for (Size i = 0; i < pointCount; ++i)
-                {
-                    a0 += f[i];
-                    a1 += f[i] * cosM[i];
-                    b1 += f[i] * sinM[i];
-                    a0Prime += fPrime[i];
-                    a1Prime += fPrime[i] * cosM[i];
-                    b1Prime += fPrime[i] * sinM[i];
-                }
-
-                const double n = static_cast<double>(pointCount);
-
-                a0 /= n;
-                a1 *= 2.0 / n;
-                b1 *= 2.0 / n;
-                a0Prime /= n;
-                a1Prime *= 2.0 / n;
-                b1Prime *= 2.0 / n;
-
-                values_[index(l, p, 0)] = a0;
-                values_[index(l, p, 1)] = (a1 + b1) / 2.0;
-                values_[index(l, p, -1)] = (a1 - b1) / 2.0;
-
-                derivatives_[index(l, p, 0)] = a0Prime;
-                derivatives_[index(l, p, 1)] = (a1Prime + b1Prime) / 2.0;
-                derivatives_[index(l, p, -1)] = (a1Prime - b1Prime) / 2.0;
             }
         }
     }
 
-    double value(const Size& l, const Size& p, const int& q) const
+    double value(const Size& aDegree, const Size& anIndex, const int& aQ) const
     {
-        return values_[index(l, p, q)];
+        return values_[Offset(aDegree) + 3 * anIndex + static_cast<Size>(aQ + qMaximum)];
     }
 
-    double derivative(const Size& l, const Size& p, const int& q) const
+    double derivative(const Size& aDegree, const Size& anIndex, const int& aQ) const
     {
-        return derivatives_[index(l, p, q)];
+        return derivatives_[Offset(aDegree) + 3 * anIndex + static_cast<Size>(aQ + qMaximum)];
     }
 
    private:
@@ -525,29 +559,10 @@ class EccentricityFunctions
     std::vector<double> values_;
     std::vector<double> derivatives_;
 
-    Size index(const Size& l, const Size& p, const int& q) const
+    // Index of G(l, 0, -qMaximum): 3 values of q for each p <= l', for every l' < l
+    static Size Offset(const Size& aDegree)
     {
-        return (l * (degree_ + 1) + p) * (2 * qMaximum + 1) + static_cast<Size>(q + qMaximum);
-    }
-
-    static double SolveKeplerEquation(const double& aMeanAnomaly, const double& anEccentricity)
-    {
-        double E = aMeanAnomaly + anEccentricity * std::sin(aMeanAnomaly);
-
-        for (Size iteration = 0; iteration < 50; ++iteration)
-        {
-            const double delta =
-                (E - anEccentricity * std::sin(E) - aMeanAnomaly) / (1.0 - anEccentricity * std::cos(E));
-
-            E -= delta;
-
-            if (std::abs(delta) < 1e-15)
-            {
-                break;
-            }
-        }
-
-        return E;
+        return 3 * (aDegree * (aDegree + 1)) / 2;
     }
 };
 
@@ -670,13 +685,10 @@ EcksteinUstinovKaula EcksteinUstinovKaula::COE(
 
     // 2. Removal of the Kaula perturbations of all the other harmonics, first evaluated at the J2-mean elements (as in
     // the paper), then iterated to the fixed point mean = J2-mean - Kaula(mean), so that the mean elements map back to
-    // the osculating elements. The iteration stops when the update is below 1e-6 m, or when it stops decreasing: the
-    // update has then reached the numerical noise of the high-degree inclination functions (below 1e-6 m up to degree
-    // 30, about 1e-5 m at degree 40 and 1e-2 m at degree 50).
+    // the osculating elements.
 
     static const Size maximumIterationCount = 50;
-    static const double tolerance = 1e-6;           // [m]
-    static const double noiseFloorTolerance = 1.0;  // [m]
+    static const double tolerance = 1e-6;  // [m]
 
     const auto subtractKaulaPerturbations =
         [&j2MeanVector, &anEpoch, &aDegree, &aGravitationalModelType](const Vector6d& aMeanVector) -> Vector6d
@@ -690,7 +702,6 @@ EcksteinUstinovKaula EcksteinUstinovKaula::COE(
 
     Vector6d meanVector = subtractKaulaPerturbations(j2MeanVector);
 
-    double previousUpdateMagnitude = std::numeric_limits<double>::infinity();
     bool isConverged = false;
 
     for (Size iteration = 0; iteration < maximumIterationCount; ++iteration)
@@ -707,14 +718,11 @@ EcksteinUstinovKaula EcksteinUstinovKaula::COE(
         const double updateMagnitude =
             std::max(std::abs(update[0]), j2MeanVector[0] * update.segment(1, 5).cwiseAbs().maxCoeff());
 
-        if ((updateMagnitude < tolerance) ||
-            ((updateMagnitude >= previousUpdateMagnitude) && (updateMagnitude < noiseFloorTolerance)))
+        if (updateMagnitude < tolerance)
         {
             isConverged = true;
             break;
         }
-
-        previousUpdateMagnitude = updateMagnitude;
     }
 
     if (!isConverged)
@@ -762,8 +770,22 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
     const EarthGravitationalModel::Type& aGravitationalModelType
 )
 {
-    // Kaula's linear perturbation theory: Spiridonova, Kirschner and Hugentobler (2014), Section 2.1 (Kaula, 1966).
-    // Inclination and eccentricity functions after C. Hwang (1999), eccentricity functions truncated to |q| <= 1.
+    // First-order perturbations of the geopotential (Kaula, 1966, Section 3.4), as used by Spiridonova, Kirschner and
+    // Hugentobler (2014), Section 2.1. Each term of the disturbing potential
+    //
+    //   V(l, m, p, q) = (mu / a) (re / a)^l F(l, m, p)(i) G(l, p, q)(e) Re(w(l, m) exp(j psi)),
+    //   psi = k u + q M + m (raan - GMST),  k = l - 2p,
+    //   w(l, m) = C(l, m) - j S(l, m) for l - m even, -S(l, m) - j C(l, m) for l - m odd,
+    //
+    // is integrated along the J2 secular motion, psi(t) = psi + psiRate t, through Lagrange's planetary equations. A
+    // derivative of V with respect to an angle multiplies the phasor by j (its integral is Re(phasor) / psiRate), and
+    // any other derivative keeps the phasor (its integral is Im(phasor) / psiRate). The eccentricity functions are
+    // truncated to |q| <= 1, as appropriate for near-circular orbits.
+    //
+    // Two terms differ from the expressions printed in the paper, which simplify the integrated Lagrange equations: the
+    // mean anomaly includes the effect of the semi-major axis perturbation on the mean motion (-3 (k + q) n / psiRate
+    // relative to the other terms, of the same order for short-periodic terms), and the eccentricity keeps the exact
+    // factor eta (eta (k + q) - k) / e instead of (eta (k + q) - k) / e.
 
     ValidateDegree(aDegree);
 
@@ -801,144 +823,106 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
         );
     }
 
-    const double meanAnomaly = WrapTwoPi(u - std::atan2(ey, ex));
-
+    const double meanAnomaly = u - std::atan2(ey, ex);
     const double greenwichMeanSiderealTime = ComputeGreenwichMeanSiderealTime(anEpoch).inRadians();
 
-    // Secular J2 rates of the argument of periapsis, mean anomaly and raan
+    // Secular J2 rates
 
     const double mu = coefficients.gravitationalParameter;
     const double re = coefficients.equatorialRadius;
     const double J2 = -std::sqrt(5.0) * coefficients.c(2, 0);
 
-    const double meanMotion = std::sqrt(mu / (a * a * a));
-    const double oneMinusESquared = 1.0 - e * e;
-    const double eta = std::sqrt(oneMinusESquared);
-    const double j2Factor = J2 * 3.0 * meanMotion * re * re / (4.0 * a * a);
+    const double n = std::sqrt(mu / (a * a * a));
+    const double eta = std::sqrt(1.0 - e * e);
+    const double semiLatusRectumRatio = re / (a * eta * eta);  // re / p
+    const double j2Rate = 0.75 * n * J2 * semiLatusRectumRatio * semiLatusRectumRatio;
 
-    const double aopRate = -j2Factor * (1.0 - 5.0 * cosI * cosI) / (oneMinusESquared * oneMinusESquared);
-    const double meanAnomalyRate = meanMotion + j2Factor * (-1.0 + 3.0 * cosI * cosI) / (oneMinusESquared * eta);
-    const double raanRate = -2.0 * j2Factor * cosI / (oneMinusESquared * oneMinusESquared);
-
+    const double aopRate = j2Rate * (5.0 * cosI * cosI - 1.0);
+    const double meanAnomalyRate = n + j2Rate * eta * (3.0 * cosI * cosI - 1.0);
+    const double raanRate = -2.0 * j2Rate * cosI;
     const double argumentOfLatitudeRate = aopRate + meanAnomalyRate;
-
-    // Inclination and eccentricity functions
 
     const InclinationFunctions inclinationFunctions(inclination, aDegree);
     const EccentricityFunctions eccentricityFunctions(e, aDegree);
 
+    // Perturbations of a, e, i, raan, e * aop (regular for e -> 0) and u = aop + M
     double da = 0.0;
-    double du = 0.0;
     double de = 0.0;
-    double eDaop = 0.0;  // e * daop, regular for e -> 0
     double di = 0.0;
     double dRaan = 0.0;
+    double eDaop = 0.0;
+    double du = 0.0;
 
-    double radiusRatio = re / a;  // (re / a)^l
+    double radiusRatioPower = re / a;
 
     for (Size l = 2; l <= aDegree; ++l)
     {
-        radiusRatio *= re / a;
-
-        const int li = static_cast<int>(l);
+        radiusRatioPower *= re / a;  // (re / a)^l
 
         for (Size m = 0; m <= l; ++m)
         {
-            const int mi = static_cast<int>(m);
-            const bool isEven = ((l - m) % 2) == 0;
-
             // The C20 perturbations are handled by the Eckstein-Ustinov theory
             const double Clm = ((l == 2) && (m == 0)) ? 0.0 : coefficients.c(l, m);
-            const double Slm = coefficients.s(l, m);
+            const double Slm = (m == 0) ? 0.0 : coefficients.s(l, m);
 
             if ((Clm == 0.0) && (Slm == 0.0))
             {
                 continue;
             }
 
+            const bool isEven = ((l - m) % 2) == 0;
+            const std::complex<double> w = isEven ? std::complex<double>(Clm, -Slm) : std::complex<double>(-Slm, -Clm);
+
+            const double mf = static_cast<double>(m);
+
             for (Size p = 0; p <= l; ++p)
             {
-                const int pi = static_cast<int>(p);
-                const int k = li - 2 * pi;
+                const double k = static_cast<double>(l) - 2.0 * static_cast<double>(p);
 
                 const double F = inclinationFunctions.value(l, m, p);
-                const double dF = inclinationFunctions.derivative(l, m, p);
+                const double dFdi = inclinationFunctions.derivative(l, m, p);
 
-                for (int q = -EccentricityFunctions::qMaximum; q <= EccentricityFunctions::qMaximum; ++q)
+                for (int qi = -EccentricityFunctions::qMaximum; qi <= EccentricityFunctions::qMaximum; ++qi)
                 {
-                    const double frequency = static_cast<double>(k + q) * argumentOfLatitudeRate -
-                                             static_cast<double>(q) * aopRate +
-                                             static_cast<double>(mi) * (raanRate - earthRotationRate);
+                    const double q = static_cast<double>(qi);
+
+                    const double psiRate =
+                        k * argumentOfLatitudeRate + q * meanAnomalyRate + mf * (raanRate - earthRotationRate);
 
                     // Secular and resonant terms are not periodic perturbations
-                    if (std::abs(frequency) / argumentOfLatitudeRate < resonanceTolerance)
+                    if (std::abs(psiRate) < resonanceTolerance * argumentOfLatitudeRate)
                     {
                         continue;
                     }
 
-                    const double G = eccentricityFunctions.value(l, p, q);
-                    const double dG = eccentricityFunctions.derivative(l, p, q);
+                    const double G = eccentricityFunctions.value(l, p, qi);
+                    const double dGde = eccentricityFunctions.derivative(l, p, qi);
 
-                    const double t = meanMotion / frequency;
-                    const double f = radiusRatio;
+                    // G / e is regular for e -> 0: G = O(e) for |q| = 1, and it only multiplies q
+                    const double gOverE = (e > 1e-8) ? (G / e) : dGde;
 
-                    // Amplitudes
-                    const double aAmplitude = 2.0 * a * f * F * G * static_cast<double>(k + q) * t;
-                    const double iAmplitude =
-                        f * F * G / sinI / eta * (static_cast<double>(k) * cosI - static_cast<double>(mi)) * t;
-                    const double raanAmplitude = f * dF * G / sinI / eta * t;
-                    // Argument of periapsis + mean anomaly, written in a non-singular form for e -> 0:
-                    // eta / e - eta^2 / e = eta * e / (1 + eta)
-                    const double uAmplitude =
-                        f * t *
-                        (F * dG * eta * e / (1.0 + eta) - cosI / sinI / eta * dF * G +
-                         F * (2.0 * static_cast<double>(l + 1) * G - 3.0 * G * static_cast<double>(k + q) * t));
+                    const double psi = k * u + q * meanAnomaly + mf * (raan - greenwichMeanSiderealTime);
+                    const std::complex<double> phasor = w * std::polar(1.0, psi);
 
-                    // Eccentricity: (eta^2 (k + q) - eta k) / e = eta^2 q / e - eta k e / (1 + eta), where G / e is
-                    // regular for e -> 0 (G = O(e) for |q| = 1, and the q = 0 term vanishes)
-                    const double gOverE = (e > 1e-8) ? (G / e) : dG;
-                    const double eAmplitude = f * t * F *
-                                              (eta * eta * static_cast<double>(q) * gOverE -
-                                               eta * static_cast<double>(k) * e / (1.0 + eta) * G);
-                    // e * argument of periapsis
-                    const double eAopAmplitude = f * t * (eta * F * dG - e * cosI / sinI / eta * dF * G);
+                    // Integrals of the phasor along the secular motion, scaled by the mean motion:
+                    // integral of Re(phasor) dt * n = Im(phasor) n / psiRate, and of Im(phasor) = -Re(phasor) n /
+                    // psiRate
+                    const double ratio = n / psiRate;
+                    const double angular = radiusRatioPower * phasor.real() * ratio;  // derivatives by an angle
+                    const double other = radiusRatioPower * phasor.imag() * ratio;    // derivatives by a, e or i
 
-                    const double argument = static_cast<double>(k) * u + static_cast<double>(q) * meanAnomaly +
-                                            static_cast<double>(mi) * (raan - greenwichMeanSiderealTime);
-
-                    const double cosArgument = std::cos(argument);
-                    const double sinArgument = std::sin(argument);
-
-                    // Contributions of Clm and Slm, for (a, e, i) and (raan, aop, u)
-                    double cTermA;
-                    double sTermA;
-                    double cTermB;
-                    double sTermB;
-
-                    if (isEven)
-                    {
-                        cTermA = cosArgument;
-                        sTermA = sinArgument;
-                        cTermB = sinArgument;
-                        sTermB = -cosArgument;
-                    }
-                    else
-                    {
-                        cTermA = sinArgument;
-                        sTermA = -cosArgument;
-                        cTermB = -cosArgument;
-                        sTermB = -sinArgument;
-                    }
-
-                    const double termA = Clm * cTermA + ((m != 0) ? (Slm * sTermA) : 0.0);
-                    const double termB = Clm * cTermB + ((m != 0) ? (Slm * sTermB) : 0.0);
-
-                    da += aAmplitude * termA;
-                    de += eAmplitude * termA;
-                    di += iAmplitude * termA;
-                    dRaan += raanAmplitude * termB;
-                    eDaop += eAopAmplitude * termB;
-                    du += uAmplitude * termB;
+                    // Lagrange's planetary equations, with dV / d(angle) and dV / d(a, e, i) per unit mu / a
+                    da += 2.0 * a * (k + q) * F * G * angular;
+                    // (eta^2 (k + q) - eta k) G / e, written as eta^2 q G / e - eta k G e / (1 + eta)
+                    de += F * (eta * eta * q * gOverE - eta * k * G * e / (1.0 + eta)) * angular;
+                    di += (k * cosI - mf) * F * G / (eta * sinI) * angular;
+                    dRaan += dFdi * G / (eta * sinI) * other;
+                    eDaop += (eta * F * dGde - e * cosI / (eta * sinI) * dFdi * G) * other;
+                    // u = aop + M: the 1 / e terms of aop and M combine into (eta - eta^2) / e = eta e / (1 + eta), and
+                    // the perturbation of the mean motion by da adds -3 (k + q) n / psiRate
+                    du += (eta * e / (1.0 + eta) * F * dGde - cosI / (eta * sinI) * dFdi * G +
+                           2.0 * (static_cast<double>(l) + 1.0) * F * G - 3.0 * (k + q) * F * G * ratio) *
+                          other;
                 }
             }
         }

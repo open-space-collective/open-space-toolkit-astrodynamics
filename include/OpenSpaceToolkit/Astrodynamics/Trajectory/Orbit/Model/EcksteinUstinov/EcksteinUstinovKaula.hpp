@@ -52,6 +52,13 @@ using EarthGravitationalModel = ostk::physics::environment::gravitational::Earth
 ///
 /// The Kaula perturbations of the eccentricity vector are computed in a form that is regular for e -> 0.
 /// Secular, long-periodic and resonant terms (frequency below 1% of the orbital frequency) are not removed.
+/// The eccentricity functions are truncated to |q| <= 1, as appropriate for near-circular orbits.
+///
+/// The normalized inclination functions are computed as the Fourier coefficients, in the argument of latitude, of the
+/// normalized spherical harmonics along a circular orbit, evaluated with the stable recursion of the normalized
+/// Legendre functions; they are accurate to rounding at every degree, unlike the explicit sum over binomial
+/// coefficients. The eccentricity functions are computed as Hansen coefficients, by quadrature over the eccentric
+/// anomaly.
 ///
 /// The mapping from mean to osculating elements is: J2-mean = mean + Kaula(mean), then osculating = J2-mean +
 /// Eckstein-Ustinov(J2-mean). The conversion from osculating to mean elements inverts it exactly: the J2-mean elements
