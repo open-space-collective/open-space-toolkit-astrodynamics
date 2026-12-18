@@ -15,6 +15,8 @@
 #include <OpenSpaceToolkit/Astrodynamics/EventCondition/RealCondition.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanLong.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanShort.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinov.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinovKaula.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
 
 namespace ostk
@@ -37,11 +39,13 @@ using ostk::astrodynamics::eventcondition::AngularCondition;
 using ostk::astrodynamics::eventcondition::RealCondition;
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanLong;
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanShort;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinov;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinovKaula;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
 
 /// @brief An orbital element based event condition. Supports evaluating the element using different orbital element
-/// theories (osculating or Brouwer-Lyddane mean).
+/// theories (osculating, Brouwer-Lyddane mean or Eckstein-Ustinov mean).
 class OrbitalElementCondition
 {
    public:
@@ -51,6 +55,10 @@ class OrbitalElementCondition
         Osculating,               ///< Osculating (Classical) orbital elements
         BrouwerLyddaneMeanShort,  ///< Brouwer-Lyddane Mean Short orbital elements
         BrouwerLyddaneMeanLong,   ///< Brouwer-Lyddane Mean Long orbital elements
+        EcksteinUstinov,          ///< Eckstein-Ustinov mean orbital elements (near-circular orbits)
+        EcksteinUstinovKaula,     ///< Eckstein-Ustinov-Kaula mean orbital elements (near-circular orbits, EGM96
+                                  ///< geopotential of degree EcksteinUstinovKaula::DefaultDegree, evaluated at the
+                                  ///< state's instant)
     };
 
     /// @brief Semi-Major Axis based constructor

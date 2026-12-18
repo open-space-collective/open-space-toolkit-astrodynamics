@@ -48,6 +48,17 @@ inline void OpenSpaceToolkitAstrodynamicsPy_EventCondition_OrbitalElementConditi
                 OrbitalElementCondition::Theory::BrouwerLyddaneMeanLong,
                 "Brouwer-Lyddane Mean Long orbital elements"
             )
+            .value(
+                "EcksteinUstinov",
+                OrbitalElementCondition::Theory::EcksteinUstinov,
+                "Eckstein-Ustinov mean orbital elements (near-circular orbits)"
+            )
+            .value(
+                "EcksteinUstinovKaula",
+                OrbitalElementCondition::Theory::EcksteinUstinovKaula,
+                "Eckstein-Ustinov-Kaula mean orbital elements (near-circular orbits, EGM96 geopotential of default "
+                "degree)"
+            )
 
             ;
 
