@@ -233,6 +233,21 @@ Duration COE::getOrbitalPeriod(const Derived& aGravitationalParameter) const
     return Duration::Seconds(COE::ComputeOrbitalPeriod(semiMajorAxis_.inMeters(), aGravitationalParameter));
 }
 
+Duration COE::getNodalPeriod(
+    const Derived& aGravitationalParameter, const Length& anEquatorialRadius, double aJ2Parameter
+) const
+{
+    return Duration::Seconds(COE::ComputeNodalPeriod(
+        this->semiMajorAxis_.inMeters(),
+        this->eccentricity_,
+        this->inclination_.inRadians(),
+        this->aop_.inRadians(),
+        aGravitationalParameter,
+        anEquatorialRadius.inMeters(),
+        aJ2Parameter
+    ));
+}
+
 COE::CartesianState COE::getCartesianState(
     const Derived& aGravitationalParameter, const Shared<const Frame>& aFrameSPtr
 ) const
@@ -932,6 +947,33 @@ double COE::ComputeArgumentOfLatitudeAngularRate(
         -commonFactor * std::sqrt(1.0 - (anEccentricity * anEccentricity)) * (3.0 * sinInclinationSquared - 2.0);
 
     return meanMotion + meanAnomalyRate + aopRate;
+}
+
+double COE::ComputeNodalPeriod(
+    double aSemiMajorAxis,
+    double anEccentricity,
+    double anInclination,
+    double anArgumentOfPeriapsis,
+    const Derived& aGravitationalParameter,
+    double anEquatorialRadius,
+    double aJ2Parameter
+)
+{
+    const double orbitalPeriod = COE::ComputeOrbitalPeriod(aSemiMajorAxis, aGravitationalParameter);
+
+    const double radiusRatioSquared = std::pow(aSemiMajorAxis / anEquatorialRadius, 2.0);
+    const double oneMinusESquared = 1.0 - (anEccentricity * anEccentricity);
+    const double onePlusECosAop = 1.0 + anEccentricity * std::cos(anArgumentOfPeriapsis);
+    const double sinInclinationSquared = std::pow(std::sin(anInclination), 2.0);
+
+    const double firstCorrection =
+        (3.0 * aJ2Parameter * (4.0 - 5.0 * sinInclinationSquared)) /
+        (4.0 * radiusRatioSquared * std::sqrt(oneMinusESquared) * std::pow(onePlusECosAop, 2.0));
+
+    const double secondCorrection = (3.0 * aJ2Parameter * std::pow(onePlusECosAop, 3.0)) /
+                                    (2.0 * radiusRatioSquared * std::pow(oneMinusESquared, 3.0));
+
+    return orbitalPeriod * (1.0 - firstCorrection - secondCorrection);
 }
 
 namespace

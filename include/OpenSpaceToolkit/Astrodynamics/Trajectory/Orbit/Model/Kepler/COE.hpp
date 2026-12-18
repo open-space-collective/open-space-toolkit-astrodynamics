@@ -227,11 +227,29 @@ class COE
         const Derived& aGravitationalParameter, const Length& anEquatorialRadius, double aJ2Parameter
     ) const;
 
-    /// @brief Get Orbital period
+    /// @brief Get Keplerian orbital period, computed from the semi-major axis using two-body dynamics only
+    ///
+    /// Does not account for any perturbations (e.g. J2, drag, third bodies).
+    ///
+    /// Ref: https://en.wikipedia.org/wiki/Orbital_period
     ///
     /// @param aGravitationalParameter A gravitational parameter
     /// @return Orbital period
     Duration getOrbitalPeriod(const Derived& aGravitationalParameter) const;
+
+    /// @brief Get Nodal period (time between successive ascending node crossings) including J2 perturbations
+    ///
+    /// Accounts for J2 perturbations, including the J2-induced precession of the node.
+    ///
+    /// Ref: https://en.wikipedia.org/wiki/Nodal_period
+    ///
+    /// @param aGravitationalParameter A gravitational parameter
+    /// @param anEquatorialRadius An equatorial radius
+    /// @param aJ2Parameter A J2 parameter
+    /// @return Nodal period
+    Duration getNodalPeriod(
+        const Derived& aGravitationalParameter, const Length& anEquatorialRadius, double aJ2Parameter
+    ) const;
 
     /// @brief Get Cartesian state
     ///
@@ -248,6 +266,8 @@ class COE
         const;
 
     /// @brief Get vector of elements in SI units
+    ///
+    /// The vector is [a (meters), e, i (radians), raan (radians), aop (radians), anomaly (radians)].
     ///
     /// @param anAnomalyType An anomaly type
     /// @return Vector
@@ -279,7 +299,7 @@ class COE
     ///     COE coe = COE::FromSIVector(coeVector, COE::AnomalyType::True) ;
     /// @endcode
     ///
-    /// @param aCOEVector A vector
+    /// @param aCOEVector A vector [a (meters), e, i (radians), raan (radians), aop (radians), anomaly (radians)]
     /// @param anAnomalyType An anomaly type
     /// @return COE
     static COE FromSIVector(const Vector6d& aCOEVector, const AnomalyType& anAnomalyType);
@@ -431,9 +451,9 @@ class COE
     ///
     /// @param aSemiMajorAxis Semi-major axis of the orbit in meters.
     /// @param anEccentricity Eccentricity of the orbit.
-    /// @param trueAnomaly True anomaly in radians.
+    /// @param aTrueAnomaly True anomaly in radians.
     /// @return Radial distance in meters.
-    static double ComputeRadialDistance(double aSemiMajorAxis, double anEccentricity, double trueAnomaly);
+    static double ComputeRadialDistance(double aSemiMajorAxis, double anEccentricity, double aTrueAnomaly);
 
     /// @brief Compute the periapsis radius of the orbit.
     ///
@@ -456,7 +476,11 @@ class COE
     /// @return Mean motion in radians per second.
     static double ComputeMeanMotion(double aSemiMajorAxis, const Derived& aGravitationalParameter);
 
-    /// @brief Compute the orbital period of the orbit.
+    /// @brief Compute the Keplerian orbital period of the orbit, using two-body dynamics only.
+    ///
+    /// Does not account for any perturbations (e.g. J2, drag, third bodies).
+    ///
+    /// Ref: https://en.wikipedia.org/wiki/Orbital_period
     ///
     /// @param aSemiMajorAxis Semi-major axis of the orbit in meters.
     /// @param aGravitationalParameter Gravitational parameter.
@@ -496,6 +520,31 @@ class COE
         double aSemiMajorAxis,
         double anEccentricity,
         double anInclination,
+        const Derived& aGravitationalParameter,
+        double anEquatorialRadius,
+        double aJ2Parameter
+    );
+
+    /// @brief Compute the nodal period (time between successive ascending node crossings) including J2 perturbations.
+    ///
+    /// Accounts for J2 perturbations, including the J2-induced precession of the node.
+    /// Valid for near-circular orbits (eccentricity close to, but not equal to, zero).
+    ///
+    /// Ref: https://en.wikipedia.org/wiki/Nodal_period
+    ///
+    /// @param aSemiMajorAxis Semi-major axis of the orbit in meters.
+    /// @param anEccentricity Eccentricity of the orbit.
+    /// @param anInclination Inclination of the orbit in radians.
+    /// @param anArgumentOfPeriapsis Argument of periapsis of the orbit in radians.
+    /// @param aGravitationalParameter Gravitational parameter.
+    /// @param anEquatorialRadius Equatorial radius of the central body in meters.
+    /// @param aJ2Parameter Second zonal harmonic coefficient.
+    /// @return Nodal period in seconds.
+    static double ComputeNodalPeriod(
+        double aSemiMajorAxis,
+        double anEccentricity,
+        double anInclination,
+        double anArgumentOfPeriapsis,
         const Derived& aGravitationalParameter,
         double anEquatorialRadius,
         double aJ2Parameter

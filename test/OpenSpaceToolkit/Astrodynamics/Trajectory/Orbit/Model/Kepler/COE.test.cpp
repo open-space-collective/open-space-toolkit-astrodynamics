@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <limits>
+#include <tuple>
 
 #include <OpenSpaceToolkit/Core/Type/Size.hpp>
 #include <OpenSpaceToolkit/Core/Type/String.hpp>
@@ -720,6 +721,240 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler_COE, GetArgu
                 equatorialRadius.inMeters(),
                 j2
             )
+        );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler_COE, ComputeNodalPeriod)
+{
+    const auto earthSPtr = Environment::Default().getCelestialObjectWithName("Earth");
+
+    const Derived gravitationalParameter = earthSPtr->getGravitationalParameter();
+    const double equatorialRadius = earthSPtr->getEquatorialRadius().inMeters();
+    const double j2 = earthSPtr->getJ2();
+
+    const double expectedOrbitalPeriod = 6000.0;
+    const double semiMajorAxis = 7136635.453908898;
+
+    EXPECT_NEAR(COE::ComputeOrbitalPeriod(semiMajorAxis, gravitationalParameter), expectedOrbitalPeriod, 1e-6);
+
+    // Without J2, the nodal period is the Keplerian orbital period, regardless of the inclination
+    {
+        for (const double inclinationDeg : {0.0, 45.0, 90.0, 135.0, 180.0})
+        {
+            EXPECT_NEAR(
+                COE::ComputeNodalPeriod(
+                    semiMajorAxis,
+                    0.0,
+                    Angle::Degrees(inclinationDeg).inRadians(),
+                    0.0,
+                    gravitationalParameter,
+                    equatorialRadius,
+                    0.0
+                ),
+                expectedOrbitalPeriod,
+                1e-6
+            );
+        }
+    }
+
+    // Sweep of inclination values (circular orbit), expected nodal period delta w.r.t. the orbital period [s]
+    {
+        const std::vector<std::pair<double, double>> inclinationDeltas = {
+            {0.0, -23.347839},
+            {30.0, -18.483706},
+            {60.0, -8.755440},
+            {90.0, -3.891307},
+            {120.0, -8.755440},
+            {150.0, -18.483706},
+            {180.0, -23.347839},
+        };
+
+        for (const auto& [inclinationDeg, expectedDelta] : inclinationDeltas)
+        {
+            const double nodalPeriod = COE::ComputeNodalPeriod(
+                semiMajorAxis,
+                0.0,
+                Angle::Degrees(inclinationDeg).inRadians(),
+                0.0,
+                gravitationalParameter,
+                equatorialRadius,
+                j2
+            );
+
+            EXPECT_NEAR(nodalPeriod - expectedOrbitalPeriod, expectedDelta, 1e-6) << inclinationDeg;
+        }
+    }
+
+    // Sweep of semi-major axis values (circular orbit, i = 60 deg), with their Keplerian orbital period [s],
+    // expected nodal period delta w.r.t. the orbital period [s]
+    {
+        const std::vector<std::tuple<double, double, double>> semiMajorAxisDeltas = {
+            {4495798.616902936, 3000.0, -11.031163},
+            {7136635.453908898, 6000.0, -8.755440},
+            {11328702.627048533, 12000.0, -6.949197},
+            {17983194.467611745, 24000.0, -5.515581},
+            {42241095.66366009, 86400.0, -3.598795},
+        };
+
+        for (const auto& [semiMajorAxis_m, orbitalPeriod, expectedDelta] : semiMajorAxisDeltas)
+        {
+            const double nodalPeriod = COE::ComputeNodalPeriod(
+                semiMajorAxis_m,
+                0.0,
+                Angle::Degrees(60.0).inRadians(),
+                0.0,
+                gravitationalParameter,
+                equatorialRadius,
+                j2
+            );
+
+            EXPECT_NEAR(nodalPeriod - orbitalPeriod, expectedDelta, 1e-6) << semiMajorAxis_m;
+        }
+    }
+
+    // Sweep of altitudes (circular orbit, i = 60 deg), expected nodal period delta w.r.t. the Keplerian orbital period
+    // of the same semi-major axis [s]
+    {
+        const std::vector<std::pair<double, double>> altitudeDeltas = {
+            {300.0, -9.051010},
+            {500.0, -8.918448},
+            {700.0, -8.791546},
+            {1000.0, -8.610956},
+            {2000.0, -8.080737},
+            {35786.0, -3.602078},
+        };
+
+        for (const auto& [altitude_km, expectedDelta] : altitudeDeltas)
+        {
+            const double altitudeSemiMajorAxis = equatorialRadius + Length::Kilometers(altitude_km).inMeters();
+
+            const double nodalPeriod = COE::ComputeNodalPeriod(
+                altitudeSemiMajorAxis,
+                0.0,
+                Angle::Degrees(60.0).inRadians(),
+                0.0,
+                gravitationalParameter,
+                equatorialRadius,
+                j2
+            );
+
+            EXPECT_NEAR(
+                nodalPeriod - COE::ComputeOrbitalPeriod(altitudeSemiMajorAxis, gravitationalParameter),
+                expectedDelta,
+                1e-6
+            ) << altitude_km;
+        }
+    }
+
+    // Sweep of eccentricity values (i = 60 deg, aop = 0 deg),
+    // expected nodal period delta w.r.t. the orbital period [s]
+    {
+        const std::vector<std::pair<double, double>> eccentricityDeltas = {
+            {0.0, -8.755440},
+            {0.05, -9.960744},
+            {0.1, -11.483777},
+            {0.2, -15.889921},
+        };
+
+        for (const auto& [eccentricity, expectedDelta] : eccentricityDeltas)
+        {
+            const double nodalPeriod = COE::ComputeNodalPeriod(
+                semiMajorAxis,
+                eccentricity,
+                Angle::Degrees(60.0).inRadians(),
+                0.0,
+                gravitationalParameter,
+                equatorialRadius,
+                j2
+            );
+
+            EXPECT_NEAR(nodalPeriod - expectedOrbitalPeriod, expectedDelta, 1e-6) << eccentricity;
+        }
+    }
+
+    // Sweep of argument of periapsis values (e = 0.1, i = 60 deg),
+    // expected nodal period delta w.r.t. the orbital period [s]
+    {
+        const std::vector<std::pair<double, double>> aopDeltas = {
+            {0.0, -11.483777},
+            {45.0, -10.698317},
+            {90.0, -8.998568},
+            {135.0, -7.569021},
+            {180.0, -7.054263},
+            {225.0, -7.569021},
+            {270.0, -8.998568},
+            {315.0, -10.698317},
+        };
+
+        for (const auto& [aopDeg, expectedDelta] : aopDeltas)
+        {
+            const double nodalPeriod = COE::ComputeNodalPeriod(
+                semiMajorAxis,
+                0.1,
+                Angle::Degrees(60.0).inRadians(),
+                Angle::Degrees(aopDeg).inRadians(),
+                gravitationalParameter,
+                equatorialRadius,
+                j2
+            );
+
+            EXPECT_NEAR(nodalPeriod - expectedOrbitalPeriod, expectedDelta, 1e-6) << aopDeg;
+        }
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Kepler_COE, GetNodalPeriod)
+{
+    const auto earthSPtr = Environment::Default().getCelestialObjectWithName("Earth");
+
+    const Derived gravitationalParameter = earthSPtr->getGravitationalParameter();
+    const Length equatorialRadius = earthSPtr->getEquatorialRadius();
+    const double j2 = earthSPtr->getJ2();
+
+    {
+        const COE coe = {
+            equatorialRadius * 2.0,
+            0.0,
+            Angle::Degrees(0.0),
+            Angle::Degrees(0.0),
+            Angle::Degrees(0.0),
+            Angle::Degrees(0.0),
+        };
+
+        const double orbitalPeriod = coe.getOrbitalPeriod(gravitationalParameter).inSeconds();
+
+        // The instance getter round-trips through Duration (integer nanoseconds), so compare with a
+        // tolerance well above sub-nanosecond rounding.
+        EXPECT_NEAR(
+            coe.getNodalPeriod(gravitationalParameter, equatorialRadius, j2).inSeconds(),
+            orbitalPeriod * (1.0 - (9.0 / 8.0) * j2),
+            1e-6
+        );
+    }
+
+    {
+        const COE coe = {
+            equatorialRadius * 2.0,
+            0.1,
+            Angle::Degrees(63.0),
+            Angle::Degrees(10.0),
+            Angle::Degrees(30.0),
+            Angle::Degrees(0.0),
+        };
+
+        EXPECT_NEAR(
+            coe.getNodalPeriod(gravitationalParameter, equatorialRadius, j2).inSeconds(),
+            COE::ComputeNodalPeriod(
+                coe.getSemiMajorAxis().inMeters(),
+                coe.getEccentricity(),
+                coe.getInclination().inRadians(),
+                coe.getAop().inRadians(),
+                gravitationalParameter,
+                equatorialRadius.inMeters(),
+                j2
+            ),
+            1e-6
         );
     }
 }
