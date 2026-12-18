@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797555098008,
+  "lastUpdate": 1797562443055,
   "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
   "entries": {
     "Benchmark": [
@@ -270,6 +270,144 @@ window.BENCHMARK_DATA = {
             "value": 17.92685553058535,
             "unit": "us/iter",
             "extra": "iterations: 39164\ncpu: 17.926072311306292 us\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "98616558+apaletta3@users.noreply.github.com",
+            "name": "Antoine Paletta",
+            "username": "apaletta3"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f0689d854f0b8b35ed23800a6f542076f66adb89",
+          "message": "feat: add nodal period computation (#780)\n\n* feat: add nodal period computation\n\n* fix: address vishwa's feedback",
+          "timestamp": "2026-12-18T02:22:06Z",
+          "tree_id": "e984b8b500716ba8d09a9826554c7093c9a639a0",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/f0689d854f0b8b35ed23800a6f542076f66adb89"
+        },
+        "date": 1797562442088,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 398160939.20001096,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 254947803.6999999 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 362.66720233332234,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 362.60787133333315 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1582.931100333326,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1582.7033696666667 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 56.57374233334167,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 56.57269633333328 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation + state filter/iterations:3",
+            "value": 86.66710233334622,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 86.66389566666646 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 1679492978.4999852,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 1679362505.6 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 4368707795.499994,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4368332288.199999 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 4367557595.999994,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4367100740.500002 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 4371228153.800007,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4370818381.399998 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.4459648829999878,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.44593724000000634 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.4948781390000931,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.4947104799999806 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.601934513999936,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.6017289719999894 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 2.070971974000031,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.0707707900000116 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 4.362563094000052,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 4.361828700000018 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 4.096012175999931,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 4.095607460999986 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 4.078579429999991,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 4.077936383000008 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 78.07983383699991,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 78.07169726099997 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.015050923999979204,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.015049060000023928 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 14.41798406890477,
+            "unit": "us/iter",
+            "extra": "iterations: 48647\ncpu: 14.415550928114001 us\nthreads: 1"
           }
         ]
       }
