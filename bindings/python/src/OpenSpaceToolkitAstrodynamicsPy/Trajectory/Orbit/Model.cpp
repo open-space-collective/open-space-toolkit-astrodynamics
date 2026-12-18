@@ -1,6 +1,7 @@
 /// Apache License 2.0
 
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Composite.cpp>
+#include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/EcksteinUstinov.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler/BrouwerLyddaneMean.cpp>
 #include <OpenSpaceToolkitAstrodynamicsPy/Trajectory/Orbit/Model/Kepler/ModifiedEquinoctial.cpp>
@@ -227,6 +228,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Tabulated(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Propagated(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_BrouwerLyddaneMean(model);
+    OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstinov(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Kepler_ModifiedEquinoctial(model);
     OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_Composite(model);
 }

@@ -320,6 +320,24 @@ std::function<double(const State&)> OrbitalElementCondition::GenerateEvaluator(
                     return ExtractElement(
                         BrouwerLyddaneMeanLong::Cartesian(cartesianState, aGravitationalParameter), anElement
                     );
+                case Theory::EcksteinUstinov:
+                    return ExtractElement(
+                        EcksteinUstinov::COEFromNonSingularVector(
+                            EcksteinUstinov::Cartesian(cartesianState, aGravitationalParameter).getSIVector()
+                        ),
+                        anElement
+                    );
+                case Theory::EcksteinUstinovKaula:
+                    return ExtractElement(
+                        EcksteinUstinov::COEFromNonSingularVector(EcksteinUstinovKaula::Cartesian(
+                                                                      cartesianState,
+                                                                      aGravitationalParameter,
+                                                                      stateInTargetFrame.getInstant(),
+                                                                      EcksteinUstinovKaula::DefaultDegree
+                        )
+                                                                      .getSIVector()),
+                        anElement
+                    );
                 default:
                     throw ostk::core::error::runtime::Wrong("Theory");
             }
