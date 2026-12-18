@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797370397238,
+  "lastUpdate": 1797555098008,
   "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
   "entries": {
     "Benchmark": [
@@ -132,6 +132,144 @@ window.BENCHMARK_DATA = {
             "value": 11.29590115107044,
             "unit": "us/iter",
             "extra": "iterations: 61508\ncpu: 11.295417197763078 us\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "vishwa2710@gmail.com",
+            "name": "Vishwa Shah",
+            "username": "vishwa2710"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6fc12334eec68a6f7526f256cad4b65de1b5925",
+          "message": "perf: skip state construction for hidden fixed targets (#779)\n\nThe visibility mask already short-circuits the state filter, but the\ncoarse scan still evaluates every fixed target's trajectory at each\ninstant. Move getStateAt inside the visibility check so only targets\nthat reach the filter incur that cost.\n\nCover callback selection in a mixed batch and benchmark a pass-through\nfilter alongside the existing 100-target case.\n\nCo-authored-by: aurichj <5396181+aurichj@users.noreply.github.com>",
+          "timestamp": "2026-12-17T16:21:26-08:00",
+          "tree_id": "c549494cd7433533d5f8b3aad0e8ca1f6c529ae9",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/b6fc12334eec68a6f7526f256cad4b65de1b5925"
+        },
+        "date": 1797555097201,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 366261113.3999917,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 320505883.8 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 438.8102509999878,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 438.7211803333336 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1832.2889626666665,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1831.9063936666669 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 70.44163133332404,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 70.43149566666666 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation + state filter/iterations:3",
+            "value": 115.03646966665808,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 114.97658266666731 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 1920731712.6000018,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 1920521083.7 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 5015245319.800021,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5014968621.400001 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 5016115221.000007,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5015767939.800001 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 5016041910.599983,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 5015755135.999998 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.5227286550000372,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.5226853590000076 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.735176661999958,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.7350631619999888 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.884365088999857,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.8842240870000069 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 2.4129339759997492,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.41277120099997 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 5.327149626999926,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 5.326807525999982 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 4.793952118999869,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 4.793471221999994 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 4.825075238999943,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 4.824774854999987 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 91.8187914340001,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 91.81201748699996 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.01860822300000109,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.018607052999982443 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 17.92685553058535,
+            "unit": "us/iter",
+            "extra": "iterations: 39164\ncpu: 17.926072311306292 us\nthreads: 1"
           }
         ]
       }
