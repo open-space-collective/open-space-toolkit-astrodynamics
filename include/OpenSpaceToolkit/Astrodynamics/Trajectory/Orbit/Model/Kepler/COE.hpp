@@ -241,6 +241,8 @@ class COE
     ///
     /// Accounts for J2 perturbations, including the J2-induced precession of the node.
     ///
+    /// Ref: https://en.wikipedia.org/wiki/Nodal_period
+    ///
     /// @param aGravitationalParameter A gravitational parameter
     /// @param anEquatorialRadius An equatorial radius
     /// @param aJ2Parameter A J2 parameter
