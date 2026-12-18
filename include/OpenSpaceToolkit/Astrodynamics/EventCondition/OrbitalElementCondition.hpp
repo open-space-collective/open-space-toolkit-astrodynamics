@@ -58,7 +58,7 @@ class OrbitalElementCondition
         EcksteinUstinov,          ///< Eckstein-Ustinov mean orbital elements (near-circular orbits)
         EcksteinUstinovKaula,     ///< Eckstein-Ustinov-Kaula mean orbital elements (near-circular orbits, EGM96
                                   ///< geopotential of degree EcksteinUstinovKaula::DefaultDegree, evaluated at the
-                                  ///< state's instant)
+                                  ///< state's instant, in the TOD frame of the state's instant)
     };
 
     /// @brief Semi-Major Axis based constructor

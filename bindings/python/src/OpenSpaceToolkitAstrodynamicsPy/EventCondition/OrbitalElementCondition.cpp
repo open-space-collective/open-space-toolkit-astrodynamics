@@ -57,7 +57,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_EventCondition_OrbitalElementConditi
                 "EcksteinUstinovKaula",
                 OrbitalElementCondition::Theory::EcksteinUstinovKaula,
                 "Eckstein-Ustinov-Kaula mean orbital elements (near-circular orbits, EGM96 geopotential of default "
-                "degree)"
+                "degree, in the TOD frame of the state's instant)"
             )
 
             ;

@@ -207,9 +207,8 @@ EcksteinUstinov EcksteinUstinov::FromSIVector(const Vector6d& aVector)
 
 Vector6d EcksteinUstinov::ComputeShortPeriodicVariations(const Vector6d& aMeanElementsVector)
 {
-    // Eckstein, M.C., Hechler, H., 1970. A reliable derivation of the perturbations due to any zonal and tesseral
-    // harmonics of the geopotential for nearly-circular satellite orbits, ESOC, ESRO SR-13.
-    // Ported from EcksteinUstinovPerturbations.m (https://github.com/decenter2021/osculating2mean)
+    // Spiridonova, Kirschner and Hugentobler (2014), Section 2.2 (simplified expressions of Eckstein and Hechler,
+    // 1970). The J2 first-order perturbations, and the J2 second-order perturbations of the semi-major axis.
 
     static const double equatorialRadius = EarthGravitationalModel::EGM2008.equatorialRadius_.inMeters();
     static const double J2 = EarthGravitationalModel::EGM2008.J2_;
@@ -228,9 +227,12 @@ Vector6d EcksteinUstinov::ComputeShortPeriodicVariations(const Vector6d& aMeanEl
     const double G2 = -J2 * (equatorialRadius / a0) * (equatorialRadius / a0);
     const double beta0 = std::sin(i0);
     const double beta0Squared = beta0 * beta0;
-    // Ratio of the J2-perturbed argument of latitude rate to the mean motion. The reference implementation uses
-    // sin(i) instead of sin^2(i) in this factor, which is a typo (see Orekit's EcksteinHechlerPropagator, `rdl`).
+    // lambda': ratio of the J2-perturbed argument of latitude rate to the mean motion. The paper prints sin(i) instead
+    // of sin^2(i) in this factor, a misprint (the Eckstein-Hechler theory uses sin^2(i), see e.g. the `rdl` factor of
+    // Orekit's EcksteinHechlerPropagator): at moderate inclinations, sin(i) leaves meter-level 2/rev residuals in the
+    // mean semi-major axis.
     const double lambdaStar = 1.0 - (3.0 / 2.0) * G2 * (3.0 - 4.0 * beta0Squared);
+    // The paper writes sqrt(1 - beta0^2) for cos(i), which only holds for prograde orbits
     const double xi0 = std::cos(i0);
 
     const double cosLambda = std::cos(lambda0);

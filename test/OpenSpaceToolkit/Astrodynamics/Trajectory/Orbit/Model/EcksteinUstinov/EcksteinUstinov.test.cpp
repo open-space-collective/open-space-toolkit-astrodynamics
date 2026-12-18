@@ -103,7 +103,7 @@ double DetrendedPeakToPeak(const std::vector<double>& aTimeArray, const std::vec
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinov : public ::testing::Test
 {
    protected:
-    // Gravitational parameter used by the osculating2mean reference implementation
+    // Gravitational parameter of EGM96 / EGM2008
     const Derived gravitationalParameter_ =
         Derived(3.986004418e14, EarthGravitationalModel::EGM2008.gravitationalParameter_.getUnit());
 

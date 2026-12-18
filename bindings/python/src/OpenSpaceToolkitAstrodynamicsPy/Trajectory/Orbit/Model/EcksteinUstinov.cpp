@@ -24,10 +24,11 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
         ecksteinUstinovModule,
         "EcksteinUstinov",
         R"doc(
-            Eckstein-Ustinov mean orbital elements.
+            Eckstein-Ustinov (EU) mean orbital elements, also called J2-mean elements.
 
-            Mean elements for near-circular orbits, obtained by removing the first-order (and the main second-order)
-            short-periodic J2 perturbations computed with the Eckstein-Ustinov theory.
+            Mean elements for near-circular orbits, obtained by removing the short-periodic J2 perturbations of the
+            Eckstein-Ustinov theory: first order in every element, and second order in the semi-major axis, with the
+            expressions of Spiridonova, Kirschner and Hugentobler (2014), Section 2.2.
 
             The elements are non-singular for near-circular orbits: semi-major axis (a), mean argument of latitude
             (u = argument of periapsis + mean anomaly), eccentricity vector components (ex = e cos(aop),
@@ -35,11 +36,17 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
 
             The theory is singular for equatorial orbits, and is intended for near-circular orbits (e << 0.1).
 
-            References:
-                M.C. Eckstein, H. Hechler, A reliable derivation of the perturbations due to any zonal and tesseral
-                harmonics of the geopotential for nearly-circular satellite orbits, ESOC, ESRO SR-13 (1970).
+            J2 acts about the Earth's rotation pole: Cartesian states should be expressed in a frame whose z-axis is
+            the true pole of date (e.g. TOD). In GCRF, the pole offset leaves short-periodic residuals of a few tens of
+            meters in the mean elements.
 
-                https://github.com/decenter2021/osculating2mean
+            References:
+                Spiridonova, S., Kirschner, M. and Hugentobler, U., 2014. Precise mean orbital elements determination
+                for LEO monitoring and maintenance. 24th International Symposium on Space Flight Dynamics (ISSFD).
+                https://www.issfd.org/ISSFD_2014/ISSFD24_Paper_S8-2_Spiridonova.pdf
+
+                Eckstein, M.C. and Hechler, H., 1970. A reliable derivation of the perturbations due to any zonal and
+                tesseral harmonics of the geopotential for nearly-circular satellite orbits. ESOC, ESRO SR-13.
 
         )doc"
     );
@@ -330,25 +337,29 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
         ecksteinUstinovModule,
         "EcksteinUstinovKaula",
         R"doc(
-            Eckstein-Ustinov-Kaula mean orbital elements.
+            Eckstein-Ustinov-Kaula (EUK) mean orbital elements.
 
-            Mean elements for near-circular orbits, obtained by removing the periodic perturbations of a spherical
-            harmonics geopotential model (Spiridonova, Kirschner and Hugentobler, 2014):
+            Mean elements for near-circular orbits, free from the periodic perturbations of a spherical harmonics
+            geopotential model, computed with the algorithm of Spiridonova, Kirschner and Hugentobler (2014):
 
-            1. the Eckstein-Ustinov mean elements are computed (J2 short-periodic perturbations removed);
-            2. the Kaula first-order periodic geopotential perturbations (zonal and tesseral, up to a given degree and
-               order) are removed from the semi-major axis, argument of latitude, inclination and raan;
-            3. the eccentricity vector is kept from the Eckstein-Ustinov theory (the Kaula eccentricity perturbations
-               are singular for near-circular orbits).
+            1. the J2-mean elements are computed with the Eckstein-Ustinov theory (first-order, and second-order in
+               the semi-major axis, short-periodic J2 perturbations removed);
+            2. the first-order periodic perturbations of all the other spherical harmonics (zonal and tesseral, up to
+               a given degree and order, except C20), computed with Kaula's linear perturbation theory, are removed
+               from the J2-mean elements, eccentricity vector included.
 
-            Secular and resonant terms (frequency below 1% of the orbital frequency) are not removed. The tesseral
-            terms use the Greenwich mean sidereal time (IAU 1982) at the epoch, and the raan is assumed to be measured
-            from the x-axis of the (quasi-inertial) frame of the Cartesian state (e.g. GCRF).
+            Secular, long-periodic and resonant terms (frequency below 1% of the orbital frequency) are not removed.
+
+            The perturbations are expressed with respect to the true equator and equinox of date, so the elements are
+            defined in the TOD frame at the epoch: Cartesian states are converted to (and from) this frame, and
+            classical orbital elements passed to (or returned by) this class are expressed in this frame.
 
             References:
-                https://github.com/decenter2021/osculating2mean
+                Spiridonova, S., Kirschner, M. and Hugentobler, U., 2014. Precise mean orbital elements determination
+                for LEO monitoring and maintenance. 24th International Symposium on Space Flight Dynamics (ISSFD).
+                https://www.issfd.org/ISSFD_2014/ISSFD24_Paper_S8-2_Spiridonova.pdf
 
-                Kaula, W.M., 2013. Theory of satellite geodesy: applications of satellites to geodesy.
+                Kaula, W.M., 1966. Theory of satellite geodesy. Blaisdell Publishing Company, Waltham, MA.
 
         )doc"
     )
@@ -453,7 +464,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
                 Create Eckstein-Ustinov-Kaula mean elements from osculating classical orbital elements.
 
                 Args:
-                    coe (COE): The osculating classical orbital elements.
+                    coe (COE): The osculating classical orbital elements, expressed in the TOD frame at the epoch.
                     epoch (Instant): The epoch of the elements.
                     degree (int): The maximum degree (and order) of the geopotential model, in [2, 50].
                     gravitational_model_type (EarthGravitationalModel.Type): The Earth gravitational model type.
@@ -476,8 +487,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
                 Create Eckstein-Ustinov-Kaula mean elements from an osculating Cartesian state.
 
                 Args:
-                    cartesian_state (tuple[Position, Velocity]): The osculating Cartesian state, expressed in a
-                        (quasi-inertial) frame.
+                    cartesian_state (tuple[Position, Velocity]): The osculating Cartesian state (converted to the TOD
+                        frame at the epoch).
                     gravitational_parameter (Derived): The gravitational parameter of the central body.
                     epoch (Instant): The epoch of the Cartesian state.
                     degree (int): The maximum degree (and order) of the geopotential model, in [2, 50].
@@ -499,20 +510,20 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
             "compute_kaula_perturbations",
             &EcksteinUstinovKaula::ComputeKaulaPerturbations,
             R"doc(
-                Compute the Kaula first-order periodic geopotential perturbations of the non-singular elements.
-
-                The eccentricity vector components are not computed (they are singular for near-circular orbits) and
-                are set to zero.
+                Compute the Kaula first-order periodic perturbations of the non-singular elements, due to all the
+                spherical harmonics up to the given degree and order except C20 (handled by the Eckstein-Ustinov
+                theory).
 
                 Args:
-                    mean_elements (np.ndarray): The mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]].
+                    mean_elements (np.ndarray): The mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]],
+                        in the TOD frame.
                     epoch (Instant): The epoch.
                     degree (int): The maximum degree (and order) of the geopotential model, in [2, 50].
                     gravitational_model_type (EarthGravitationalModel.Type): The Earth gravitational model type.
                         Defaults to EGM96.
 
                 Returns:
-                    np.ndarray: The perturbations [da [m], du [rad], 0, 0, di [rad], draan [rad]].
+                    np.ndarray: The perturbations [da [m], du [rad], dex [-], dey [-], di [rad], draan [rad]].
 
             )doc",
             arg("mean_elements"),
@@ -522,28 +533,19 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model_EcksteinUstin
                 EarthGravitationalModel::Type::EGM96
         )
         .def_static(
-            "compute_periodic_variations",
-            &EcksteinUstinovKaula::ComputePeriodicVariations,
+            "elements_frame",
+            &EcksteinUstinovKaula::ElementsFrame,
             R"doc(
-                Compute the periodic variations (osculating - mean) of the non-singular elements: Kaula perturbations
-                for a, u, i and raan, and Eckstein-Ustinov short-periodic J2 variations for ex and ey.
+                Get the frame in which the elements are defined: the true of date (TOD) frame at an epoch.
 
                 Args:
-                    mean_elements (np.ndarray): The mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]].
-                    epoch (Instant): The epoch.
-                    degree (int): The maximum degree (and order) of the geopotential model, in [2, 50].
-                    gravitational_model_type (EarthGravitationalModel.Type): The Earth gravitational model type.
-                        Defaults to EGM96.
+                    epoch (Instant): An epoch.
 
                 Returns:
-                    np.ndarray: The variations [da [m], du [rad], dex [-], dey [-], di [rad], draan [rad]].
+                    Frame: The TOD frame at the epoch.
 
             )doc",
-            arg("mean_elements"),
-            arg("epoch"),
-            arg("degree"),
-            arg("gravitational_model_type").sig("EarthGravitationalModel.Type.EGM96") =
-                EarthGravitationalModel::Type::EGM96
+            arg("epoch")
         )
         .def_static(
             "compute_greenwich_mean_sidereal_time",

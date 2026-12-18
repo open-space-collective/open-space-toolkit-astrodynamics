@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <vector>
@@ -13,7 +14,10 @@
 #include <OpenSpaceToolkit/Core/Type/String.hpp>
 #include <OpenSpaceToolkit/Core/Utility.hpp>
 
+#include <OpenSpaceToolkit/Physics/Coordinate/Frame/Provider/IAU/Theory.hpp>
 #include <OpenSpaceToolkit/Physics/Coordinate/Frame/Provider/IERS/Manager.hpp>
+#include <OpenSpaceToolkit/Physics/Coordinate/Position.hpp>
+#include <OpenSpaceToolkit/Physics/Coordinate/Velocity.hpp>
 #include <OpenSpaceToolkit/Physics/Environment/Gravitational/Earth/Manager.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Scale.hpp>
 
@@ -37,6 +41,8 @@ using ostk::core::container::Array;
 using ostk::core::filesystem::File;
 using ostk::core::type::String;
 
+using ostk::physics::coordinate::Position;
+using ostk::physics::coordinate::Velocity;
 using ostk::physics::time::Scale;
 using EarthGravitationalModelManager = ostk::physics::environment::gravitational::earth::Manager;
 using IERSManager = ostk::physics::coordinate::frame::provider::iers::Manager;
@@ -48,6 +54,12 @@ double WrapTwoPi(const double& anAngle)
 {
     const double wrapped = std::fmod(anAngle, 2.0 * M_PI);
     return (wrapped < 0.0) ? (wrapped + 2.0 * M_PI) : wrapped;
+}
+
+double WrapPi(const double& anAngle)
+{
+    const double wrapped = WrapTwoPi(anAngle);
+    return (wrapped > M_PI) ? (wrapped - 2.0 * M_PI) : wrapped;
 }
 
 /// @brief Fully normalized spherical harmonics coefficients of a geopotential model, up to a maximum degree.
@@ -601,9 +613,32 @@ classicalOE EcksteinUstinovKaula::toCOE() const
 {
     const Vector6d meanVector = this->getSIVector();
 
+    // Mean -> J2-mean (Kaula perturbations of all harmonics but C20) -> osculating (Eckstein-Ustinov)
+
+    const Vector6d j2MeanVector =
+        ApplyVariations(meanVector, ComputeKaulaPerturbations(meanVector, epoch_, degree_, gravitationalModelType_));
+
     return COEFromNonSingularVector(
-        ApplyVariations(meanVector, ComputePeriodicVariations(meanVector, epoch_, degree_, gravitationalModelType_))
+        ApplyVariations(j2MeanVector, EcksteinUstinov::ComputeShortPeriodicVariations(j2MeanVector))
     );
+}
+
+classicalOE::CartesianState EcksteinUstinovKaula::getCartesianState(
+    const Derived& aGravitationalParameter, const Shared<const Frame>& aFrameSPtr
+) const
+{
+    if (aFrameSPtr == nullptr)
+    {
+        throw ostk::core::error::runtime::Undefined("Frame");
+    }
+
+    const classicalOE::CartesianState cartesianState =
+        this->toCOE().getCartesianState(aGravitationalParameter, ElementsFrame(epoch_));
+
+    const Position position = cartesianState.first.inFrame(aFrameSPtr, epoch_);
+    const Velocity velocity = cartesianState.second.inFrame(cartesianState.first, aFrameSPtr, epoch_);
+
+    return {position, velocity};
 }
 
 void EcksteinUstinovKaula::print(std::ostream& anOutputStream, bool displayDecorator) const
@@ -628,30 +663,66 @@ EcksteinUstinovKaula EcksteinUstinovKaula::COE(
 {
     ValidateDegree(aDegree);
 
-    const Vector6d osculatingVector = NonSingularVectorFromCOE(aCOE);
+    // Spiridonova, Kirschner and Hugentobler (2014), Section 2.3
 
-    // 1. Eckstein-Ustinov mean elements
-    const Vector6d ecksteinUstinovMeanVector = EcksteinUstinov::COE(aCOE).getSIVector();
+    // 1. J2-mean elements (Eckstein-Ustinov theory, computed iteratively)
+    const Vector6d j2MeanVector = EcksteinUstinov::COE(aCOE).getSIVector();
 
-    // 2. Kaula geopotential perturbations, evaluated at the Eckstein-Ustinov mean elements, removed from the osculating
-    // elements (this is the result of the reference implementation)
-    Vector6d initialMeanVector =
-        osculatingVector -
-        ComputeKaulaPerturbations(ecksteinUstinovMeanVector, anEpoch, aDegree, aGravitationalModelType);
-    initialMeanVector[1] = WrapTwoPi(initialMeanVector[1]);
-    initialMeanVector[2] = ecksteinUstinovMeanVector[2];
-    initialMeanVector[3] = ecksteinUstinovMeanVector[3];
-    initialMeanVector[5] = WrapTwoPi(initialMeanVector[5]);
+    // 2. Removal of the Kaula perturbations of all the other harmonics, first evaluated at the J2-mean elements (as in
+    // the paper), then iterated to the fixed point mean = J2-mean - Kaula(mean), so that the mean elements map back to
+    // the osculating elements. The iteration stops when the update is below 1e-6 m, or when it stops decreasing: the
+    // update has then reached the numerical noise of the high-degree inclination functions (below 1e-6 m up to degree
+    // 30, about 1e-5 m at degree 40 and 1e-2 m at degree 50).
 
-    // 3. Refine the mean elements so that they map exactly to the osculating elements
-    const Vector6d meanVector = SolveMeanElements(
-        osculatingVector,
-        initialMeanVector,
-        [&anEpoch, &aDegree, &aGravitationalModelType](const Vector6d& aMeanVector) -> Vector6d
+    static const Size maximumIterationCount = 50;
+    static const double tolerance = 1e-6;           // [m]
+    static const double noiseFloorTolerance = 1.0;  // [m]
+
+    const auto subtractKaulaPerturbations =
+        [&j2MeanVector, &anEpoch, &aDegree, &aGravitationalModelType](const Vector6d& aMeanVector) -> Vector6d
+    {
+        Vector6d meanVector =
+            j2MeanVector - ComputeKaulaPerturbations(aMeanVector, anEpoch, aDegree, aGravitationalModelType);
+        meanVector[1] = WrapTwoPi(meanVector[1]);
+        meanVector[5] = WrapTwoPi(meanVector[5]);
+        return meanVector;
+    };
+
+    Vector6d meanVector = subtractKaulaPerturbations(j2MeanVector);
+
+    double previousUpdateMagnitude = std::numeric_limits<double>::infinity();
+    bool isConverged = false;
+
+    for (Size iteration = 0; iteration < maximumIterationCount; ++iteration)
+    {
+        const Vector6d nextMeanVector = subtractKaulaPerturbations(meanVector);
+
+        Vector6d update = nextMeanVector - meanVector;
+        update[1] = WrapPi(update[1]);
+        update[5] = WrapPi(update[5]);
+
+        meanVector = nextMeanVector;
+
+        // Update expressed as a distance [m]
+        const double updateMagnitude =
+            std::max(std::abs(update[0]), j2MeanVector[0] * update.segment(1, 5).cwiseAbs().maxCoeff());
+
+        if ((updateMagnitude < tolerance) ||
+            ((updateMagnitude >= previousUpdateMagnitude) && (updateMagnitude < noiseFloorTolerance)))
         {
-            return ComputePeriodicVariations(aMeanVector, anEpoch, aDegree, aGravitationalModelType);
+            isConverged = true;
+            break;
         }
-    );
+
+        previousUpdateMagnitude = updateMagnitude;
+    }
+
+    if (!isConverged)
+    {
+        throw ostk::core::error::RuntimeError(
+            "Conversion from osculating to mean elements did not converge after [{}] iterations.", maximumIterationCount
+        );
+    }
 
     return {
         Length::Meters(meanVector[0]),
@@ -674,8 +745,13 @@ EcksteinUstinovKaula EcksteinUstinovKaula::Cartesian(
     const EarthGravitationalModel::Type& aGravitationalModelType
 )
 {
+    const Shared<const Frame> elementsFrameSPtr = ElementsFrame(anEpoch);
+
+    const Position position = aCartesianState.first.inFrame(elementsFrameSPtr, anEpoch);
+    const Velocity velocity = aCartesianState.second.inFrame(aCartesianState.first, elementsFrameSPtr, anEpoch);
+
     return EcksteinUstinovKaula::COE(
-        classicalOE::Cartesian(aCartesianState, aGravitationalParameter), anEpoch, aDegree, aGravitationalModelType
+        classicalOE::Cartesian({position, velocity}, aGravitationalParameter), anEpoch, aDegree, aGravitationalModelType
     );
 }
 
@@ -686,9 +762,8 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
     const EarthGravitationalModel::Type& aGravitationalModelType
 )
 {
-    // Kaula, W.M., Theory of satellite geodesy.
-    // Ported from KaulaGeopotentialPerturbations_mex.F (https://github.com/decenter2021/osculating2mean), itself
-    // adapted from perturb_t2 by C. Hwang (1999).
+    // Kaula's linear perturbation theory: Spiridonova, Kirschner and Hugentobler (2014), Section 2.1 (Kaula, 1966).
+    // Inclination and eccentricity functions after C. Hwang (1999), eccentricity functions truncated to |q| <= 1.
 
     ValidateDegree(aDegree);
 
@@ -754,6 +829,8 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
 
     double da = 0.0;
     double du = 0.0;
+    double de = 0.0;
+    double eDaop = 0.0;  // e * daop, regular for e -> 0
     double di = 0.0;
     double dRaan = 0.0;
 
@@ -770,8 +847,14 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
             const int mi = static_cast<int>(m);
             const bool isEven = ((l - m) % 2) == 0;
 
-            const double Clm = coefficients.c(l, m);
+            // The C20 perturbations are handled by the Eckstein-Ustinov theory
+            const double Clm = ((l == 2) && (m == 0)) ? 0.0 : coefficients.c(l, m);
             const double Slm = coefficients.s(l, m);
+
+            if ((Clm == 0.0) && (Slm == 0.0))
+            {
+                continue;
+            }
 
             for (Size p = 0; p <= l; ++p)
             {
@@ -811,13 +894,22 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
                         (F * dG * eta * e / (1.0 + eta) - cosI / sinI / eta * dF * G +
                          F * (2.0 * static_cast<double>(l + 1) * G - 3.0 * G * static_cast<double>(k + q) * t));
 
+                    // Eccentricity: (eta^2 (k + q) - eta k) / e = eta^2 q / e - eta k e / (1 + eta), where G / e is
+                    // regular for e -> 0 (G = O(e) for |q| = 1, and the q = 0 term vanishes)
+                    const double gOverE = (e > 1e-8) ? (G / e) : dG;
+                    const double eAmplitude = f * t * F *
+                                              (eta * eta * static_cast<double>(q) * gOverE -
+                                               eta * static_cast<double>(k) * e / (1.0 + eta) * G);
+                    // e * argument of periapsis
+                    const double eAopAmplitude = f * t * (eta * F * dG - e * cosI / sinI / eta * dF * G);
+
                     const double argument = static_cast<double>(k) * u + static_cast<double>(q) * meanAnomaly +
                                             static_cast<double>(mi) * (raan - greenwichMeanSiderealTime);
 
                     const double cosArgument = std::cos(argument);
                     const double sinArgument = std::sin(argument);
 
-                    // Contributions of Clm and Slm, for (a, i) and (raan, u)
+                    // Contributions of Clm and Slm, for (a, e, i) and (raan, aop, u)
                     double cTermA;
                     double sTermA;
                     double cTermB;
@@ -842,32 +934,30 @@ Vector6d EcksteinUstinovKaula::ComputeKaulaPerturbations(
                     const double termB = Clm * cTermB + ((m != 0) ? (Slm * sTermB) : 0.0);
 
                     da += aAmplitude * termA;
+                    de += eAmplitude * termA;
                     di += iAmplitude * termA;
                     dRaan += raanAmplitude * termB;
+                    eDaop += eAopAmplitude * termB;
                     du += uAmplitude * termB;
                 }
             }
         }
     }
 
-    return {da, du, 0.0, 0.0, di, dRaan};
+    // Eccentricity vector: d(e cos(aop)) = de cos(aop) - e daop sin(aop), d(e sin(aop)) = de sin(aop) + e daop cos(aop)
+
+    const double cosAop = (e > 0.0) ? (ex / e) : 1.0;
+    const double sinAop = (e > 0.0) ? (ey / e) : 0.0;
+
+    const double dex = de * cosAop - eDaop * sinAop;
+    const double dey = de * sinAop + eDaop * cosAop;
+
+    return {da, du, dex, dey, di, dRaan};
 }
 
-Vector6d EcksteinUstinovKaula::ComputePeriodicVariations(
-    const Vector6d& aMeanElementsVector,
-    const Instant& anEpoch,
-    const Size& aDegree,
-    const EarthGravitationalModel::Type& aGravitationalModelType
-)
+Shared<const Frame> EcksteinUstinovKaula::ElementsFrame(const Instant& anEpoch)
 {
-    Vector6d variations = ComputeKaulaPerturbations(aMeanElementsVector, anEpoch, aDegree, aGravitationalModelType);
-
-    const Vector6d ecksteinUstinovVariations = EcksteinUstinov::ComputeShortPeriodicVariations(aMeanElementsVector);
-
-    variations[2] = ecksteinUstinovVariations[2];
-    variations[3] = ecksteinUstinovVariations[3];
-
-    return variations;
+    return Frame::TOD(anEpoch, ostk::physics::coordinate::frame::provider::iau::Theory::IAU_2006);
 }
 
 Angle EcksteinUstinovKaula::ComputeGreenwichMeanSiderealTime(const Instant& anInstant)

@@ -7,6 +7,7 @@
 
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
+#include <OpenSpaceToolkit/Physics/Coordinate/Frame.hpp>
 #include <OpenSpaceToolkit/Physics/Environment/Gravitational/Earth.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Instant.hpp>
 #include <OpenSpaceToolkit/Physics/Unit/Derived.hpp>
@@ -39,33 +40,33 @@ using ostk::physics::unit::Derived;
 using ostk::physics::unit::Length;
 using EarthGravitationalModel = ostk::physics::environment::gravitational::Earth;
 
-/// @brief Eckstein-Ustinov-Kaula mean orbital elements.
+/// @brief Eckstein-Ustinov-Kaula (EUK) mean orbital elements.
 ///
-/// Mean elements for near-circular orbits, obtained by removing the periodic perturbations of a spherical harmonics
-/// geopotential model, following the approach of Spiridonova, Kirschner and Hugentobler (2014):
-/// 1. the Eckstein-Ustinov mean elements are computed (J2 short-periodic perturbations removed);
-/// 2. the Kaula first-order periodic perturbations of the geopotential (zonal and tesseral, up to a given degree and
-///    order) are evaluated and removed from the semi-major axis, the argument of latitude, the inclination and the
-///    right ascension of the ascending node;
-/// 3. the eccentricity vector is kept from the Eckstein-Ustinov theory, as the Kaula eccentricity perturbations are
-///    singular for near-circular orbits.
+/// Mean elements for near-circular orbits, free from the periodic perturbations of a spherical harmonics geopotential
+/// model, computed with the algorithm of Spiridonova, Kirschner and Hugentobler (2014), Section 2.3:
+/// 1. the J2-mean elements are computed with the Eckstein-Ustinov theory, which removes the first-order and the
+///    second-order (in the semi-major axis) short-periodic J2 perturbations (see EcksteinUstinov);
+/// 2. the first-order periodic perturbations of all the other spherical harmonics (every zonal and tesseral term up to
+///    the given degree and order, except C20), computed with Kaula's linear perturbation theory, are removed from the
+///    J2-mean elements.
 ///
-/// Secular and resonant terms (frequency below 1% of the orbital frequency) are not removed.
+/// The Kaula perturbations of the eccentricity vector are computed in a form that is regular for e -> 0.
+/// Secular, long-periodic and resonant terms (frequency below 1% of the orbital frequency) are not removed.
 ///
-/// The mapping from mean to osculating elements is: osculating = mean + variations(mean), and the conversion from
-/// osculating to mean elements is the fixed-point inverse of this mapping (the reference implementation stops after the
-/// first iteration, which leaves a second-order inconsistency).
+/// The mapping from mean to osculating elements is: J2-mean = mean + Kaula(mean), then osculating = J2-mean +
+/// Eckstein-Ustinov(J2-mean). The conversion from osculating to mean elements inverts it exactly: the J2-mean elements
+/// are obtained iteratively (as in the paper), and the Kaula perturbations, first evaluated at the J2-mean elements (as
+/// in the paper), are then iterated to a fixed point.
 ///
-/// The tesseral perturbations depend on the Earth orientation: the Greenwich mean sidereal time (IAU 1982) at the
-/// epoch is used, and the right ascension of the ascending node is assumed to be measured from the (quasi-inertial)
-/// x-axis of the frame in which the cartesian state is expressed (e.g. GCRF).
+/// The perturbations are expressed with respect to the true equator and equinox of date (the Earth's rotation pole
+/// and the Greenwich sidereal time). Hence, the elements are defined in the TOD frame at the epoch: cartesian states
+/// are converted to (and from) this frame, and classical orbital elements passed to (or returned by) this class are
+/// assumed to be expressed in this frame.
 ///
-/// @ref https://github.com/decenter2021/osculating2mean
 /// @ref Spiridonova, S., Kirschner, M. and Hugentobler, U., 2014. Precise mean orbital elements determination for LEO
-/// monitoring and maintenance.
-/// @ref Kaula, W.M., 2013. Theory of satellite geodesy: applications of satellites to geodesy. Courier Corporation.
-/// @ref Hwang, C. and Hwang, L.S., 2002. Satellite orbit error due to geopotential model error using perturbation
-/// theory: applications to ROCSAT-2 and COSMIC missions. Computers & geosciences, 28(3), pp.357-367.
+/// monitoring and maintenance. 24th International Symposium on Space Flight Dynamics (ISSFD), Laurel, MD, USA.
+/// https://www.issfd.org/ISSFD_2014/ISSFD24_Paper_S8-2_Spiridonova.pdf
+/// @ref Kaula, W.M., 1966. Theory of satellite geodesy. Blaisdell Publishing Company, Waltham, MA.
 class EcksteinUstinovKaula : public EcksteinUstinov
 {
    public:
@@ -139,10 +140,25 @@ class EcksteinUstinovKaula : public EcksteinUstinov
     /// @return The Earth gravitational model type.
     EarthGravitationalModel::Type getGravitationalModelType() const;
 
-    /// @brief Convert to osculating classical orbital elements (COE).
+    /// @brief Convert to osculating classical orbital elements (COE), expressed in the TOD frame at the epoch.
     ///
     /// @return The osculating classical orbital elements (with a mean anomaly).
     virtual classicalOE toCOE() const override;
+
+    /// @brief Get the osculating cartesian state (position, velocity) at the epoch.
+    ///
+    /// @code{.cpp}
+    ///     EcksteinUstinovKaula euk = { ... } ;
+    ///     COE::CartesianState cartesianState =
+    ///     euk.getCartesianState(EarthGravitationalModel::EGM96.gravitationalParameter_, Frame::GCRF()) ;
+    /// @endcode
+    ///
+    /// @param aGravitationalParameter A gravitational parameter.
+    /// @param aFrameSPtr A frame.
+    /// @return The osculating cartesian state, expressed in the given frame.
+    virtual classicalOE::CartesianState getCartesianState(
+        const Derived& aGravitationalParameter, const Shared<const Frame>& aFrameSPtr
+    ) const override;
 
     /// @brief Print the mean elements.
     ///
@@ -157,7 +173,7 @@ class EcksteinUstinovKaula : public EcksteinUstinov
     ///     EcksteinUstinovKaula euk = EcksteinUstinovKaula::COE(coe, Instant::J2000(), 10) ;
     /// @endcode
     ///
-    /// @param aCOE A set of osculating classical orbital elements.
+    /// @param aCOE A set of osculating classical orbital elements, expressed in the TOD frame at the epoch.
     /// @param anEpoch The epoch of the elements.
     /// @param aDegree The maximum degree (and order) of the geopotential model, in [2, 50].
     /// @param aGravitationalModelType The Earth gravitational model type.
@@ -178,7 +194,7 @@ class EcksteinUstinovKaula : public EcksteinUstinov
     ///     ) ;
     /// @endcode
     ///
-    /// @param aCartesianState An osculating cartesian state, expressed in a (quasi-inertial) frame.
+    /// @param aCartesianState An osculating cartesian state (converted to the TOD frame at the epoch).
     /// @param aGravitationalParameter A gravitational parameter.
     /// @param anEpoch The epoch of the cartesian state.
     /// @param aDegree The maximum degree (and order) of the geopotential model, in [2, 50].
@@ -192,16 +208,16 @@ class EcksteinUstinovKaula : public EcksteinUstinov
         const EarthGravitationalModel::Type& aGravitationalModelType = EarthGravitationalModel::Type::EGM96
     );
 
-    /// @brief Compute the Kaula first-order periodic geopotential perturbations of the non-singular elements.
+    /// @brief Compute the Kaula first-order periodic perturbations of the non-singular elements, due to all the
+    /// spherical harmonics up to the given degree and order except C20 (whose effect is handled by the Eckstein-Ustinov
+    /// theory).
     ///
-    /// The eccentricity vector components are not computed (they are singular for near-circular orbits) and are set to
-    /// zero.
-    ///
-    /// @param aMeanElementsVector Mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]].
+    /// @param aMeanElementsVector Mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]], in the TOD
+    /// frame.
     /// @param anEpoch The epoch.
     /// @param aDegree The maximum degree (and order) of the geopotential model, in [2, 50].
     /// @param aGravitationalModelType The Earth gravitational model type.
-    /// @return The perturbations [da [m], du [rad], 0, 0, di [rad], draan [rad]].
+    /// @return The perturbations [da [m], du [rad], dex [-], dey [-], di [rad], draan [rad]].
     static Vector6d ComputeKaulaPerturbations(
         const Vector6d& aMeanElementsVector,
         const Instant& anEpoch,
@@ -209,22 +225,13 @@ class EcksteinUstinovKaula : public EcksteinUstinov
         const EarthGravitationalModel::Type& aGravitationalModelType = EarthGravitationalModel::Type::EGM96
     );
 
-    /// @brief Compute the periodic variations (osculating - mean) of the non-singular elements: Kaula perturbations for
-    /// a, u, i and raan, and Eckstein-Ustinov short-periodic J2 variations for ex and ey.
+    /// @brief Get the frame in which the elements are defined: the true of date (TOD) frame at an epoch.
     ///
-    /// @param aMeanElementsVector Mean elements [a [m], u [rad], ex [-], ey [-], i [rad], raan [rad]].
-    /// @param anEpoch The epoch.
-    /// @param aDegree The maximum degree (and order) of the geopotential model, in [2, 50].
-    /// @param aGravitationalModelType The Earth gravitational model type.
-    /// @return The variations [da [m], du [rad], dex [-], dey [-], di [rad], draan [rad]].
-    static Vector6d ComputePeriodicVariations(
-        const Vector6d& aMeanElementsVector,
-        const Instant& anEpoch,
-        const Size& aDegree,
-        const EarthGravitationalModel::Type& aGravitationalModelType = EarthGravitationalModel::Type::EGM96
-    );
+    /// @param anEpoch An epoch.
+    /// @return The TOD frame at the epoch.
+    static Shared<const Frame> ElementsFrame(const Instant& anEpoch);
 
-    /// @brief Compute the Greenwich mean sidereal time (IAU 1982), as used by the reference implementation.
+    /// @brief Compute the Greenwich mean sidereal time (IAU 1982), from UT1.
     ///
     /// @param anInstant An instant.
     /// @return The Greenwich mean sidereal time, in [0, 2pi).

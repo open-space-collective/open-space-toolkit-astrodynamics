@@ -11,6 +11,7 @@
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
 #include <OpenSpaceToolkit/Physics/Coordinate/Frame.hpp>
+#include <OpenSpaceToolkit/Physics/Coordinate/Frame/Provider/IAU/Theory.hpp>
 #include <OpenSpaceToolkit/Physics/Coordinate/Position.hpp>
 #include <OpenSpaceToolkit/Physics/Coordinate/Velocity.hpp>
 #include <OpenSpaceToolkit/Physics/Environment/Gravitational/Earth.hpp>
@@ -106,7 +107,7 @@ double DetrendedPeakToPeak(const std::vector<double>& aTimeArray, const std::vec
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula : public ::testing::Test
 {
    protected:
-    // Gravitational parameter used by the osculating2mean reference implementation
+    // Gravitational parameter of EGM96 / EGM2008
     const Derived gravitationalParameter_ =
         Derived(3.986004418e14, EarthGravitationalModel::EGM2008.gravitationalParameter_.getUnit());
 
@@ -216,52 +217,65 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula, ComputeKaulaPerturbations)
 {
-    // Reference values computed with KaulaGeopotentialPerturbations_mex.F from
-    // https://github.com/decenter2021/osculating2mean, compiled standalone, with the same epoch (UT1).
-    // The reference uses a model radius of 6378136.3 m (6378137 m here) and single-precision eccentricity functions,
-    // hence a relative tolerance of 4e-7 on the semi-major axis.
+    // Reference values computed with an independent Fortran implementation of Kaula's linear perturbation theory
+    // (perturb_t2, C. Hwang, 1999), with the EGM96 coefficients (C20 set to zero) and the same epoch (UT1). It returns
+    // the perturbations of the Keplerian elements (a, e, i, raan, aop, M), from which du = daop + dM, and
+    // dex = de cos(aop) - e daop sin(aop), dey = de sin(aop) + e daop cos(aop).
+    // It uses a model radius of 6378136.3 m (6378137 m here) and single-precision eccentricity functions, hence the
+    // tolerances (1e-4 m on the semi-major axis, 5e-9 on the eccentricity vector, i.e. a few centimeters).
 
-    // Mean elements, degree, expected [da, du, di, draan]
+    // Mean elements, degree, expected [da, du, dex, dey, di, draan]
     const Array<std::tuple<Vector6d, Size, Vector6d>> testCases = {
         {
             {6915000.0, 5.9114, -0.0007, 0.00001, 0.9247, 6.2730},
             10,
-            {4.3939363110350650e+03,
-             5.3466351549339530e-01 - 5.3484698751569848e-01,
-             0.0,
-             0.0,
-             2.4431146547765109e-04,
-             -2.6012463554489886e-04},
+            {-8.0867627894155760e+01,
+             9.3241398672887221e-05,
+             -9.1942895447475383e-06,
+             2.2732335136866973e-05,
+             6.8363642604563586e-08,
+             2.1349441205686896e-05},
         },
         {
             {6915000.0, 1.2, 0.0003, -0.0009, 1.7016, 2.1},
             20,
-            {-6.9167493855061057e+03,
-             -1.2179495834778731e+00 + 1.2185657502741525e+00,
-             0.0,
-             0.0,
-             6.9775516057738902e-05,
-             -2.9614679152122014e-05},
+            {1.0633063438781537e+01,
+             -6.0002254300750568e-05,
+             3.2481133820556053e-05,
+             8.3818914461684035e-06,
+             3.7614148865832361e-06,
+             3.0801505645145592e-05},
         },
         {
             {7078000.0, 3.0, 0.0011, 0.0005, 0.7, 4.5},
             30,
-            {3.7727156142971821e+03,
-             4.5088546536597679e-01 - 4.5097317672448883e-01,
-             0.0,
-             0.0,
-             3.3420290275328903e-04,
-             -1.3442277809154802e-04},
+            {7.5708437232674498e+01,
+             -8.3472855619705962e-05,
+             4.7088171019082080e-06,
+             5.4590969773144054e-07,
+             2.3049808844844691e-05,
+             6.9617035997668577e-06},
         },
         {
             {6878000.0, 0.4, -0.002, 0.004, 1.4, 0.3},
             50,
-            {6.6133059495884945e+03,
-             -3.5926391202825154e-02 + 3.6741295942759752e-02,
-             0.0,
-             0.0,
-             7.4412132355153562e-05,
-             1.0100629433472023e-04},
+            {-9.4539328642583698e+00,
+             1.0280573033741389e-04,
+             -1.9497625029113789e-05,
+             4.8281828969895882e-06,
+             -8.3844459316994574e-06,
+             1.3854261606035749e-05},
+        },
+        {
+            // Degree 2: C21, S21, C22 and S22 only (C20 is handled by the Eckstein-Ustinov theory)
+            {6878000.0, 0.4, -0.002, 0.004, 1.4, 0.3},
+            2,
+            {-1.7951249808335170e+00,
+             9.0446851848276699e-05,
+             -2.4228411544465785e-06,
+             -2.7985276550491173e-06,
+             -1.6050072448336762e-05,
+             7.1796718303956895e-06},
         },
     };
 
@@ -273,20 +287,28 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
 
         const Vector6d perturbations = EcksteinUstinovKaula::ComputeKaulaPerturbations(meanElements, epoch_, degree);
 
-        EXPECT_NEAR(expected[0], perturbations[0], 4e-7 * std::abs(expected[0])) << degree;
+        EXPECT_NEAR(expected[0], perturbations[0], 1e-4) << degree;
         EXPECT_NEAR(expected[1], perturbations[1], 5e-10) << degree;
-        EXPECT_EQ(0.0, perturbations[2]);
-        EXPECT_EQ(0.0, perturbations[3]);
+        EXPECT_NEAR(expected[2], perturbations[2], 5e-9) << degree;
+        EXPECT_NEAR(expected[3], perturbations[3], 5e-9) << degree;
         EXPECT_NEAR(expected[4], perturbations[4], 5e-10) << degree;
         EXPECT_NEAR(expected[5], perturbations[5], 5e-10) << degree;
     }
 
     {
-        // Circular orbit
-        const Vector6d perturbations =
+        // Circular orbit: the perturbations are regular for e -> 0
+        const Vector6d circularPerturbations =
             EcksteinUstinovKaula::ComputeKaulaPerturbations({6915000.0, 1.2, 0.0, 0.0, 1.7016, 2.1}, epoch_, 10);
+        const Vector6d nearCircularPerturbations =
+            EcksteinUstinovKaula::ComputeKaulaPerturbations({6915000.0, 1.2, 1e-7, 0.0, 1.7016, 2.1}, epoch_, 10);
 
-        EXPECT_TRUE(perturbations.allFinite());
+        EXPECT_TRUE(circularPerturbations.allFinite());
+        EXPECT_NEAR(circularPerturbations[0], nearCircularPerturbations[0], 1e-3);
+        EXPECT_NEAR(circularPerturbations[1], nearCircularPerturbations[1], 1e-9);
+        EXPECT_NEAR(circularPerturbations[2], nearCircularPerturbations[2], 1e-9);
+        EXPECT_NEAR(circularPerturbations[3], nearCircularPerturbations[3], 1e-9);
+        EXPECT_NEAR(circularPerturbations[4], nearCircularPerturbations[4], 1e-9);
+        EXPECT_NEAR(circularPerturbations[5], nearCircularPerturbations[5], 1e-9);
     }
 
     {
@@ -304,21 +326,12 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
     }
 }
 
-TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula, ComputePeriodicVariations)
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula, ElementsFrame)
 {
     {
-        const Vector6d meanElements = {6915000.0, 1.2, 0.0003, -0.0009, 1.7016, 2.1};
+        const Shared<const Frame> frameSPtr = EcksteinUstinovKaula::ElementsFrame(epoch_);
 
-        const Vector6d variations = EcksteinUstinovKaula::ComputePeriodicVariations(meanElements, epoch_, 20);
-        const Vector6d kaulaPerturbations = EcksteinUstinovKaula::ComputeKaulaPerturbations(meanElements, epoch_, 20);
-        const Vector6d ecksteinUstinovVariations = EcksteinUstinov::ComputeShortPeriodicVariations(meanElements);
-
-        EXPECT_EQ(kaulaPerturbations[0], variations[0]);
-        EXPECT_EQ(kaulaPerturbations[1], variations[1]);
-        EXPECT_EQ(ecksteinUstinovVariations[2], variations[2]);
-        EXPECT_EQ(ecksteinUstinovVariations[3], variations[3]);
-        EXPECT_EQ(kaulaPerturbations[4], variations[4]);
-        EXPECT_EQ(kaulaPerturbations[5], variations[5]);
+        EXPECT_EQ(*Frame::TOD(epoch_, ostk::physics::coordinate::frame::provider::iau::Theory::IAU_2006), *frameSPtr);
     }
 }
 
@@ -332,19 +345,47 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
         EXPECT_EQ(10, ecksteinUstinovKaula.getDegree());
         EXPECT_EQ(EarthGravitationalModel::Type::EGM96, ecksteinUstinovKaula.getGravitationalModelType());
 
-        EXPECT_NEAR(6.825676219782e+06, ecksteinUstinovKaula.getSemiMajorAxis().inMeters(), 1e-3);
-        EXPECT_NEAR(5.905786620226936, ecksteinUstinovKaula.getArgumentOfLatitude().inRadians(), 1e-9);
-        EXPECT_NEAR(-1.391327488863448e-02, ecksteinUstinovKaula.getEccentricityX(), 1e-9);
-        EXPECT_NEAR(2.327564352954994e-03, ecksteinUstinovKaula.getEccentricityY(), 1e-9);
-        EXPECT_NEAR(0.923869305904226, ecksteinUstinovKaula.getInclination().inRadians(), 1e-9);
-        EXPECT_NEAR(6.273417651347846, ecksteinUstinovKaula.getRaan().inRadians(), 1e-9);
+        EXPECT_NEAR(6.825648551151e+06, ecksteinUstinovKaula.getSemiMajorAxis().inMeters(), 1e-3);
+        EXPECT_NEAR(5.908855022060318, ecksteinUstinovKaula.getArgumentOfLatitude().inRadians(), 1e-9);
+        EXPECT_NEAR(-1.391390917671652e-02, ecksteinUstinovKaula.getEccentricityX(), 1e-9);
+        EXPECT_NEAR(2.261984634508711e-03, ecksteinUstinovKaula.getEccentricityY(), 1e-9);
+        EXPECT_NEAR(0.923934582537103, ecksteinUstinovKaula.getInclination().inRadians(), 1e-9);
+        EXPECT_NEAR(6.277206423162636, ecksteinUstinovKaula.getRaan().inRadians(), 1e-9);
 
         // Round trip
         const COE::CartesianState cartesianState =
             ecksteinUstinovKaula.getCartesianState(gravitationalParameter_, Frame::GCRF());
 
+        EXPECT_EQ(Frame::GCRF(), cartesianState.first.getFrame());
+        EXPECT_EQ(Frame::GCRF(), cartesianState.second.getFrame());
         EXPECT_TRUE(cartesianState.first.getCoordinates().isApprox(position_.getCoordinates(), 1e-12));
         EXPECT_TRUE(cartesianState.second.getCoordinates().isApprox(velocity_.getCoordinates(), 1e-12));
+    }
+
+    {
+        // The elements do not depend on the frame of the cartesian state: they are defined in the TOD frame
+        const Position positionInITRF = position_.inFrame(Frame::ITRF(), epoch_);
+        const Velocity velocityInITRF = velocity_.inFrame(position_, Frame::ITRF(), epoch_);
+
+        const Vector6d expectedElements =
+            EcksteinUstinovKaula::Cartesian({position_, velocity_}, gravitationalParameter_, epoch_, 10).getSIVector();
+        const Vector6d elements =
+            EcksteinUstinovKaula::Cartesian({positionInITRF, velocityInITRF}, gravitationalParameter_, epoch_, 10)
+                .getSIVector();
+
+        EXPECT_NEAR(expectedElements[0], elements[0], 1e-6);
+        EXPECT_TRUE(expectedElements.tail<5>().isApprox(elements.tail<5>(), 1e-10));
+
+        // And the elements in the TOD frame are the ones of the classical orbital elements in this frame
+        const Shared<const Frame> elementsFrameSPtr = EcksteinUstinovKaula::ElementsFrame(epoch_);
+
+        const COE osculatingCOE = COE::Cartesian(
+            {position_.inFrame(elementsFrameSPtr, epoch_), velocity_.inFrame(position_, elementsFrameSPtr, epoch_)},
+            gravitationalParameter_
+        );
+
+        EXPECT_TRUE(EcksteinUstinovKaula::COE(osculatingCOE, epoch_, 10).getSIVector().isApprox(expectedElements, 1e-12)
+        );
     }
 }
 
@@ -364,27 +405,26 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
     }
 
     {
-        // The eccentricity vector is close to the Eckstein-Ustinov one, the other elements differ by the non-J2 terms
+        // The mean elements are the J2-mean (Eckstein-Ustinov) elements minus the Kaula perturbations of the other
+        // harmonics, evaluated at the mean elements
         const COE osculatingCOE = COE::Cartesian({position_, velocity_}, gravitationalParameter_);
 
-        const EcksteinUstinov ecksteinUstinov = EcksteinUstinov::COE(osculatingCOE);
-        const EcksteinUstinovKaula ecksteinUstinovKaula = EcksteinUstinovKaula::COE(osculatingCOE, epoch_, 10);
+        const Vector6d j2MeanElements = EcksteinUstinov::COE(osculatingCOE).getSIVector();
+        const Vector6d meanElements = EcksteinUstinovKaula::COE(osculatingCOE, epoch_, 10).getSIVector();
 
-        EXPECT_NEAR(ecksteinUstinov.getEccentricityX(), ecksteinUstinovKaula.getEccentricityX(), 1e-6);
-        EXPECT_NEAR(ecksteinUstinov.getEccentricityY(), ecksteinUstinovKaula.getEccentricityY(), 1e-6);
-        EXPECT_NEAR(
-            ecksteinUstinov.getSemiMajorAxis().inMeters(), ecksteinUstinovKaula.getSemiMajorAxis().inMeters(), 200.0
-        );
-        EXPECT_NEAR(
-            ecksteinUstinov.getInclination().inRadians(), ecksteinUstinovKaula.getInclination().inRadians(), 1e-4
-        );
+        const Vector6d kaulaPerturbations = EcksteinUstinovKaula::ComputeKaulaPerturbations(meanElements, epoch_, 10);
+
+        EXPECT_NEAR(j2MeanElements[0] - kaulaPerturbations[0], meanElements[0], 1e-6);
+        EXPECT_TRUE((j2MeanElements - kaulaPerturbations).tail<5>().isApprox(meanElements.tail<5>(), 1e-12));
     }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaula, MeanElementsAreSmooth)
 {
-    // Propagate a near-circular orbit in a 10x10 geopotential: the Eckstein-Ustinov-Kaula mean elements remove the
-    // tesseral and higher-order zonal periodic perturbations that the Eckstein-Ustinov (J2) ones leave.
+    // Propagate a near-circular orbit in a 10x10 geopotential over 3 hours: the Eckstein-Ustinov-Kaula mean elements
+    // remove the tesseral and non-J2 zonal periodic perturbations that the Eckstein-Ustinov (J2-mean) ones leave. As in
+    // Spiridonova, Kirschner and Hugentobler (2014), the remaining variation of the mean semi-major axis is at the
+    // meter level, against about a hundred meters for the J2-mean one.
 
     const Shared<EarthGravitationalModel> gravitationalModel =
         std::make_shared<EarthGravitationalModel>(EarthGravitationalModel::Type::EGM96, 10, 10);
@@ -397,6 +437,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
         {std::make_shared<PositionDerivative>(), std::make_shared<CentralBodyGravity>(earth)},
     };
 
+    const Shared<const Frame> elementsFrameSPtr = EcksteinUstinovKaula::ElementsFrame(epoch_);
+
     const COE initialCOE = {
         Length::Kilometers(6900.0),
         0.001,
@@ -407,16 +449,16 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
     };
 
     const COE::CartesianState initialCartesianState =
-        initialCOE.getCartesianState(gravitationalParameter_, Frame::GCRF());
+        initialCOE.getCartesianState(gravitationalParameter_, elementsFrameSPtr);
 
     Array<Instant> instants = Array<Instant>::Empty();
-    for (int i = 0; i <= 48; ++i)
+    for (int i = 0; i <= 180; ++i)
     {
-        instants.add(epoch_ + Duration::Seconds(120.0 * i));
+        instants.add(epoch_ + Duration::Seconds(60.0 * i));
     }
 
     const Array<State> states = propagator.calculateStatesAt(
-        State(epoch_, initialCartesianState.first, initialCartesianState.second), instants
+        State(epoch_, initialCartesianState.first, initialCartesianState.second).inFrame(Frame::GCRF()), instants
     );
 
     std::vector<double> times;
@@ -425,19 +467,25 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
 
     for (const State& state : states)
     {
-        const COE::CartesianState cartesianState = {state.getPosition(), state.getVelocity()};
+        // The J2-mean elements are computed in the same (TOD) frame as the Eckstein-Ustinov-Kaula ones
+        const State stateInElementsFrame = state.inFrame(elementsFrameSPtr);
 
         times.push_back((state.getInstant() - epoch_).inSeconds());
-        ecksteinUstinovElements.push_back(
-            EcksteinUstinov::Cartesian(cartesianState, gravitationalParameter_).getSIVector()
-        );
+        ecksteinUstinovElements.push_back(EcksteinUstinov::Cartesian(
+                                              {stateInElementsFrame.getPosition(), stateInElementsFrame.getVelocity()},
+                                              gravitationalParameter_
+        )
+                                              .getSIVector());
         ecksteinUstinovKaulaElements.push_back(
-            EcksteinUstinovKaula::Cartesian(cartesianState, gravitationalParameter_, state.getInstant(), 10)
+            EcksteinUstinovKaula::Cartesian(
+                {state.getPosition(), state.getVelocity()}, gravitationalParameter_, state.getInstant(), 10
+            )
                 .getSIVector()
         );
     }
 
-    // Detrended peak-to-peak of an element [m] (angles are unwrapped and multiplied by the semi-major axis)
+    // Detrended peak-to-peak of an element [m] (angles are unwrapped, angles and eccentricity vector components are
+    // multiplied by the semi-major axis)
     const auto peakToPeak = [&times](const std::vector<Vector6d>& anElementsArray, const Size& anIndex) -> double
     {
         std::vector<double> values;
@@ -446,7 +494,7 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
 
         for (std::size_t i = 0; i < anElementsArray.size(); ++i)
         {
-            if ((i > 0) && (anIndex != 0))
+            if ((i > 0) && ((anIndex == 1) || (anIndex == 5)))
             {
                 unwrapping -=
                     2.0 * M_PI *
@@ -461,12 +509,18 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_EcksteinUstinovKaul
         return DetrendedPeakToPeak(times, values);
     };
 
-    // Argument of latitude, inclination and raan
-    for (const Size index : {Size(1), Size(4), Size(5)})
+    // Maximum detrended peak-to-peak [m] of [a, u, ex, ey, i, raan], and maximum ratio to the J2-mean one
+    // (measured: a 2.0 m vs 212 m, u 30 m vs 408 m, ex 32 m vs 259 m, ey 57 m vs 192 m, i 2.6 m vs 166 m, raan 1.3 m
+    // vs 169 m)
+    const std::vector<double> maximumPeakToPeak = {4.0, 50.0, 60.0, 90.0, 5.0, 3.0};
+    const std::vector<double> maximumRatio = {0.05, 0.15, 0.25, 0.4, 0.05, 0.05};
+
+    for (const Size index : {Size(0), Size(1), Size(2), Size(3), Size(4), Size(5)})
     {
         const double ecksteinUstinovPeakToPeak = peakToPeak(ecksteinUstinovElements, index);
         const double ecksteinUstinovKaulaPeakToPeak = peakToPeak(ecksteinUstinovKaulaElements, index);
 
-        EXPECT_LT(ecksteinUstinovKaulaPeakToPeak, 0.3 * ecksteinUstinovPeakToPeak) << index;
+        EXPECT_LT(ecksteinUstinovKaulaPeakToPeak, maximumPeakToPeak[index]) << index;
+        EXPECT_LT(ecksteinUstinovKaulaPeakToPeak, maximumRatio[index] * ecksteinUstinovPeakToPeak) << index;
     }
 }

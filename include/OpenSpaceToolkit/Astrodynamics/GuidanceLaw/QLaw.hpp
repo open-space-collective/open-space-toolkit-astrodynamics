@@ -145,7 +145,8 @@ class QLaw : public GuidanceLaw
         BrouwerLyddaneMeanShort,  ///< Use Brouwer-Lyddane mean short elements.
         EcksteinUstinov,          ///< Use Eckstein-Ustinov mean elements (near-circular orbits).
         EcksteinUstinovKaula,  ///< Use Eckstein-Ustinov-Kaula mean elements (near-circular orbits, EGM96 geopotential
-                               ///< of degree EcksteinUstinovKaula::DefaultDegree).
+                               ///< of degree EcksteinUstinovKaula::DefaultDegree, in the TOD frame of the state's
+                               ///< instant).
     };
 
     /// @brief Constructor

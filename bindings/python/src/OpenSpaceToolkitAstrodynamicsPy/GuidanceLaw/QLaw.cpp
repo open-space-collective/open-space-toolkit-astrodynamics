@@ -234,7 +234,8 @@ void OpenSpaceToolkitAstrodynamicsPy_GuidanceLaw_QLaw(nanobind::module_& aModule
         .value(
             "EcksteinUstinovKaula",
             QLaw::COEDomain::EcksteinUstinovKaula,
-            "Eckstein-Ustinov-Kaula mean (near-circular orbits, EGM96 geopotential of default degree)"
+            "Eckstein-Ustinov-Kaula mean (near-circular orbits, EGM96 geopotential of default degree, in the TOD frame "
+            "of the state's instant)"
         )
 
         ;

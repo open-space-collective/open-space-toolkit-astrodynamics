@@ -8,6 +8,7 @@ import pytest
 from ostk.physics.coordinate import Frame
 from ostk.physics.coordinate import Position
 from ostk.physics.coordinate import Velocity
+from ostk.physics.coordinate.frame.provider.iau import Theory
 from ostk.physics.environment.gravitational import Earth as EarthGravitationalModel
 from ostk.physics.time import DateTime
 from ostk.physics.time import Instant
@@ -219,17 +220,28 @@ class TestEcksteinUstinovKaula:
         )
 
         assert eckstein_ustinov_kaula.get_semi_major_axis().in_meters() == pytest.approx(
-            6.825676219782e06, abs=1e-2
+            6.825648551151e06, abs=1e-2
         )
 
-        position, _ = eckstein_ustinov_kaula.get_cartesian_state(
+        position, velocity = eckstein_ustinov_kaula.get_cartesian_state(
             gravitational_parameter, Frame.GCRF()
         )
 
+        assert position.get_frame() == Frame.GCRF()
         assert np.allclose(
             position.get_coordinates(),
             cartesian_state[0].get_coordinates(),
             atol=1e-5,
+        )
+        assert np.allclose(
+            velocity.get_coordinates(),
+            cartesian_state[1].get_coordinates(),
+            atol=1e-8,
+        )
+
+    def test_elements_frame(self, epoch: Instant):
+        assert EcksteinUstinovKaula.elements_frame(epoch) == Frame.TOD(
+            epoch, Theory.IAU_2006
         )
 
     def test_static_methods(self, epoch: Instant):
@@ -239,18 +251,10 @@ class TestEcksteinUstinovKaula:
             mean_elements, epoch, 20
         )
 
-        assert perturbations[0] == pytest.approx(-6.9167493855061057e03, rel=4e-7)
-        assert perturbations[2] == 0.0
-        assert perturbations[3] == 0.0
-
-        variations = EcksteinUstinovKaula.compute_periodic_variations(
-            mean_elements, epoch, 20, EarthGravitationalModel.Type.EGM96
-        )
-
-        assert variations[0] == perturbations[0]
-        assert variations[2] == pytest.approx(
-            EcksteinUstinov.compute_short_periodic_variations(mean_elements)[2]
-        )
+        # Reference values from an independent implementation of Kaula's theory (C20 excluded)
+        assert perturbations[0] == pytest.approx(1.0633063438781537e01, abs=1e-4)
+        assert perturbations[2] == pytest.approx(3.2481133820556053e-05, abs=5e-9)
+        assert perturbations[3] == pytest.approx(8.3818914461684035e-06, abs=5e-9)
 
         assert EcksteinUstinovKaula.compute_greenwich_mean_sidereal_time(
             epoch

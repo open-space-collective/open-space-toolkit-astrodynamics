@@ -38,10 +38,16 @@ using ostk::physics::unit::Length;
 
 using classicalOE = ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 
-/// @brief Eckstein-Ustinov mean orbital elements.
+/// @brief Eckstein-Ustinov (EU) mean orbital elements, also called J2-mean elements.
 ///
-/// Mean elements for near-circular orbits, obtained by removing the first-order (and the main second-order)
-/// short-periodic J2 perturbations computed with the Eckstein-Ustinov theory.
+/// Mean elements for near-circular orbits, obtained by removing the short-periodic J2 perturbations of the
+/// Eckstein-Ustinov theory: first order in every element, and second order in the semi-major axis. The expressions are
+/// the ones given in Spiridonova, Kirschner and Hugentobler (2014), Section 2.2, with two remarks:
+/// - the factor lambda' uses sin^2(i) (instead of sin(i), a misprint), as in the Eckstein-Hechler theory: at moderate
+///   inclinations, sin(i) leaves meter-level short-periodic residuals in the mean semi-major axis;
+/// - the inclination and right ascension of the ascending node perturbations use cos(i) (instead of sqrt(1 -
+/// sin^2(i))),
+///   so that they also hold for retrograde orbits.
 ///
 /// The elements are non-singular for near-circular orbits:
 /// - a: semi-major axis
@@ -53,12 +59,19 @@ using classicalOE = ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 ///
 /// The theory is singular for equatorial orbits, and is intended for near-circular orbits (e << 0.1).
 ///
-/// The conversion from osculating to mean elements is a fixed-point iteration on the mean elements, as described
-/// in the osculating2mean reference implementation.
+/// The conversion from osculating to mean elements is a fixed-point iteration on the mean elements.
 ///
-/// @ref M.C. Eckstein, H. Hechler, A reliable derivation of the perturbations due to any zonal and tesseral harmonics
-/// of the geopotential for nearly-circular satellite orbits, ESOC, ESRO SR-13 (1970).
-/// @ref https://github.com/decenter2021/osculating2mean
+/// J2 acts about the Earth's rotation pole: the cartesian states should be expressed in a frame whose z-axis is the
+/// true pole of date (e.g. the TOD frame). In GCRF, the pole offset (about 0.3 deg in 2025) leaves short-periodic
+/// residuals of a few tens of meters in the mean elements.
+///
+/// @ref Spiridonova, S., Kirschner, M. and Hugentobler, U., 2014. Precise mean orbital elements determination for LEO
+/// monitoring and maintenance. 24th International Symposium on Space Flight Dynamics (ISSFD), Laurel, MD, USA.
+/// https://www.issfd.org/ISSFD_2014/ISSFD24_Paper_S8-2_Spiridonova.pdf
+/// @ref Eckstein, M.C. and Hechler, H., 1970. A reliable derivation of the perturbations due to any zonal and tesseral
+/// harmonics of the geopotential for nearly-circular satellite orbits. ESOC, ESRO SR-13.
+/// @ref Ustinov, B.A., 1967. Motion of satellites along low-eccentricity orbits in a noncentral terrestrial
+/// gravitational field. Cosmic Research 5, p. 159.
 class EcksteinUstinov
 {
    public:
@@ -183,7 +196,7 @@ class EcksteinUstinov
     /// @param aGravitationalParameter A gravitational parameter.
     /// @param aFrameSPtr A (quasi-inertial) frame.
     /// @return The osculating cartesian state.
-    classicalOE::CartesianState getCartesianState(
+    virtual classicalOE::CartesianState getCartesianState(
         const Derived& aGravitationalParameter, const Shared<const Frame>& aFrameSPtr
     ) const;
 
