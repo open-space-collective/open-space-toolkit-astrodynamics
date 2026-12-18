@@ -177,6 +177,43 @@ class TestQLaw:
         assert isinstance(qlaw, QLaw)
         assert isinstance(qlaw, GuidanceLaw)
 
+    @pytest.mark.parametrize(
+        "coe_domain",
+        [
+            QLaw.COEDomain.EcksteinUstinov,
+            QLaw.COEDomain.EcksteinUstinovKaula,
+        ],
+    )
+    def test_eckstein_ustinov_coe_domains(
+        self,
+        target_COE: COE,
+        gravitational_parameter: Derived,
+        parameters: QLaw.Parameters,
+        coe_domain: QLaw.COEDomain,
+    ):
+        qlaw: QLaw = QLaw(
+            target_coe=target_COE,
+            gravitational_parameter=gravitational_parameter,
+            parameters=parameters,
+            coe_domain=coe_domain,
+        )
+
+        assert qlaw.get_coe_domain() == coe_domain
+
+        acceleration = qlaw.calculate_thrust_acceleration_at(
+            instant=Instant.J2000(),
+            position_coordinates=np.array(
+                [1364745.6311035044, 6081608.288764103, -3009739.0476152804]
+            ),
+            velocity_coordinates=np.array(
+                [368.80982226000657, -3421.284241386021, -6759.820581456799]
+            ),
+            thrust_acceleration=1e-4,
+            output_frame=Frame.GCRF(),
+        )
+
+        assert np.all(np.isfinite(acceleration))
+
     def test_getters(self, q_law: QLaw):
         assert q_law.get_parameters() is not None
         assert q_law.get_target_coe() is not None

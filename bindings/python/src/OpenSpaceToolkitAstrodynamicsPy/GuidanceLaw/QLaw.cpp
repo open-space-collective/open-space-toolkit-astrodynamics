@@ -230,6 +230,12 @@ void OpenSpaceToolkitAstrodynamicsPy_GuidanceLaw_QLaw(nanobind::module_& aModule
         .value("Osculating", QLaw::COEDomain::Osculating, "Osculating")
         .value("BrouwerLyddaneMeanLong", QLaw::COEDomain::BrouwerLyddaneMeanLong, "Brouwer Lyddane Mean Long")
         .value("BrouwerLyddaneMeanShort", QLaw::COEDomain::BrouwerLyddaneMeanShort, "Brouwer Lyddane Mean Short")
+        .value("EcksteinUstinov", QLaw::COEDomain::EcksteinUstinov, "Eckstein-Ustinov mean (near-circular orbits)")
+        .value(
+            "EcksteinUstinovKaula",
+            QLaw::COEDomain::EcksteinUstinovKaula,
+            "Eckstein-Ustinov-Kaula mean (near-circular orbits, EGM96 geopotential of default degree)"
+        )
 
         ;
 

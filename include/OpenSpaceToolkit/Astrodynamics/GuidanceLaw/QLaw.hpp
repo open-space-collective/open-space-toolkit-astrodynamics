@@ -140,9 +140,12 @@ class QLaw : public GuidanceLaw
 
     enum class COEDomain
     {
-        Osculating,              ///< Use osculating orbital elements.
-        BrouwerLyddaneMeanLong,  ///< Use Brouwer-Lyddane mean long elements.
-        BrouwerLyddaneMeanShort  ///< Use Brouwer-Lyddane mean short elements.
+        Osculating,               ///< Use osculating orbital elements.
+        BrouwerLyddaneMeanLong,   ///< Use Brouwer-Lyddane mean long elements.
+        BrouwerLyddaneMeanShort,  ///< Use Brouwer-Lyddane mean short elements.
+        EcksteinUstinov,          ///< Use Eckstein-Ustinov mean elements (near-circular orbits).
+        EcksteinUstinovKaula,  ///< Use Eckstein-Ustinov-Kaula mean elements (near-circular orbits, EGM96 geopotential
+                               ///< of degree EcksteinUstinovKaula::DefaultDegree).
     };
 
     /// @brief Constructor
@@ -323,9 +326,11 @@ class QLaw : public GuidanceLaw
     /// @brief Convert a Cartesian state to a COE vector
     ///
     /// @param aCartesianState The Cartesian state
+    /// @param anInstant The instant of the Cartesian state (used by time-dependent COE domains)
     ///
     /// @return The COE vector
-    Vector6d convertCartesianStateToCOEVector(const COE::CartesianState& aCartesianState) const;
+    Vector6d convertCartesianStateToCOEVector(const COE::CartesianState& aCartesianState, const Instant& anInstant)
+        const;
 
     /// @brief Compute the analytical derivative of Q with respect to the orbital elements
     ///
