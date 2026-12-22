@@ -228,10 +228,6 @@ Shared<GuidanceLaw> QLaw::constructUngatedGuidanceLaw() const
         static_cast<Size>(parameters_.k),
         parameters_.periapsisWeight,
         parameters_.getMinimumPeriapsisRadius(),
-        // Disable the effectivity gating entirely, rather than setting the thresholds to 0.0: the effectivities are
-        // evaluated against a discretized true anomaly grid, so the current true anomaly can be marginally less
-        // effective than every sampled one, yielding a (slightly) negative relative effectivity which a 0.0
-        // threshold would still gate.
         std::nullopt,  // absoluteEffectivityThreshold
         std::nullopt,  // relativeEffectivityThreshold
     };
