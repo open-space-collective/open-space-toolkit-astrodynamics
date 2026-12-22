@@ -509,6 +509,8 @@ Array<FlightManeuver> Segment::Solution::extractManeuvers(const Shared<const Fra
         Array<State> maneuverStatesBlock = Array<State>::Empty();
         maneuverStatesBlock.reserve(blockLength);
 
+        bool blockIsThrusting = false;
+
         for (Size i = 0; i < blockLength; ++i)
         {
             const State& state = this->states[startStopPair.first + i].inFrame(aFrameSPtr);
@@ -523,7 +525,16 @@ Array<FlightManeuver> Segment::Solution::extractManeuvers(const Shared<const Fra
             coordinates.segment<3>(6) = thrusterContribution.segment<3>(0);
             coordinates(9) = thrusterContribution(3);
 
+            blockIsThrusting = blockIsThrusting || (thrusterContribution(3) < 0.0);
+
             maneuverStatesBlock.add(stateBuilder.build(state.getInstant(), coordinates));
+        }
+
+        // No thrusting has occured during this block (which is possible for very short thrust arcs, whose states are
+        // all at the thrust toggling instants), skip it
+        if (!blockIsThrusting)
+        {
+            continue;
         }
 
         extractedManeuvers.add(FlightManeuver(maneuverStatesBlock));
@@ -905,7 +916,8 @@ Segment::Solution Segment::solve(
         const State& lastState = segmentStates.getLast();
         const Segment::Solution coastSolution = solveUntilThrusterOn_(lastState, maximumInstant, thrusterDynamics);
 
-        if (coastSolution.conditionIsSatisfied)
+        // The segment condition is satisfied, or the maximum instant is reached, before the thruster turns on
+        if (coastSolution.conditionIsSatisfied || coastSolution.states.getLast().getInstant() >= maximumInstant)
         {
             return {coastSolution, std::nullopt};
         }
@@ -950,11 +962,13 @@ Segment::Solution Segment::solve(
         const Segment::Solution maneuverSolution =
             solveUntilThrusterOff_(segmentStates.getLast(), maximumManeuverSolutionInstant, thrusterDynamics);
 
-        if (maneuverSolution.states.getSize() <= 2)
+        if (maneuverSolution.states.getSize() < 2)
         {
             return {maneuverSolution, std::nullopt};
         }
 
+        // Note: the maneuver is extracted even if the thrust arc is made of very few states (i.e. if it is shorter
+        // than an integration step), so that it is subjected to the maneuver constraints like any other maneuver.
         const Array<FlightManeuver> maneuvers = maneuverSolution.extractManeuvers(aState.getFrame());
 
         if (maneuvers.isEmpty())
@@ -1387,13 +1401,31 @@ Segment::Solution Segment::solve(
 
         const auto [maneuverSubSegmentSolution, subsegmentManeuver] = solveSingleManeuver(segmentThrusterDynamics);
 
-        // No maneuvers found - add states
+        // No maneuvers found
         if (!subsegmentManeuver.has_value())
         {
-            segmentStates.add(
-                Array<State>(maneuverSubSegmentSolution.states.begin() + 1, maneuverSubSegmentSolution.states.end())
-            );
-            segmentConditionIsSatisfied = maneuverSubSegmentSolution.conditionIsSatisfied;
+            // The thruster never turned on: add the coast states
+            if (maneuverSubSegmentSolution.segmentType == Segment::Type::Coast)
+            {
+                segmentStates.add(
+                    Array<State>(maneuverSubSegmentSolution.states.begin() + 1, maneuverSubSegmentSolution.states.end())
+                );
+                segmentConditionIsSatisfied = maneuverSubSegmentSolution.conditionIsSatisfied;
+
+                continue;
+            }
+
+            // The thruster turned on, but no maneuver could be extracted from the thrust arc. Coast through it
+            // instead of adding its (thrusting) states, as all thrust in the segment solution must belong to an
+            // accepted maneuver. A small buffer is added to a zero duration arc for the segment to advance.
+            Instant instantToCoastTo = maneuverSubSegmentSolution.states.getLast().getInstant();
+
+            if (instantToCoastTo <= segmentStates.getLast().getInstant())
+            {
+                instantToCoastTo = segmentStates.getLast().getInstant() + Duration::Seconds(1.0);
+            }
+
+            segmentConditionIsSatisfied = solveAndAcceptCoast(instantToCoastTo);
 
             continue;
         }
@@ -1488,10 +1520,20 @@ Segment::Solution Segment::solve(
         }
 
         // Candidate maneuver passed all constraints - accept it
-        const Segment::Solution maneuverLOFCompliantSolution =
-            constructLOFCompliantManeuverSolution(maneuverSubSegmentSolution, subsegmentManeuver.value());
+        if (maneuverConstraints.constantLocalOrbitalFrameEnforcement.has_value())
+        {
+            const Segment::Solution maneuverLOFCompliantSolution =
+                constructLOFCompliantManeuverSolution(maneuverSubSegmentSolution, subsegmentManeuver.value());
 
-        acceptManeuver(maneuverLOFCompliantSolution, subsegmentManeuver.value());
+            acceptManeuver(maneuverLOFCompliantSolution, subsegmentManeuver.value());
+
+            continue;
+        }
+
+        // Re-solve the candidate maneuver with the ungated guidance law over its interval. The (gated) guidance law
+        // can switch the thrust off within an integration step without the thrust toggle condition detecting it, in
+        // which case the candidate maneuver solution consumes less propellant than its (extracted) maneuver.
+        segmentConditionIsSatisfied = solveAndAcceptConstantLofManeuver(candidateManeuverInterval);
     }
 
     // Build final solution
