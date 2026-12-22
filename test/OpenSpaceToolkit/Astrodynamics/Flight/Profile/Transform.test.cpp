@@ -6,7 +6,9 @@
 #include <OpenSpaceToolkit/Physics/Environment.hpp>
 #include <OpenSpaceToolkit/Physics/Environment/Gravitational/Earth.hpp>
 #include <OpenSpaceToolkit/Physics/Time/DateTime.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Duration.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Instant.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Interval.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Scale.hpp>
 #include <OpenSpaceToolkit/Physics/Unit/Derived.hpp>
 #include <OpenSpaceToolkit/Physics/Unit/Derived/Angle.hpp>
@@ -16,13 +18,16 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State.hpp>
 
 #include <Global.test.hpp>
 
+using ostk::core::container::Array;
 using ostk::core::type::Shared;
 using ostk::core::type::String;
 
+using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::geometry::d3::transformation::rotation::Quaternion;
 using ostk::mathematics::object::Vector3d;
 
@@ -32,7 +37,9 @@ using ostk::physics::coordinate::Position;
 using ostk::physics::coordinate::Velocity;
 using ostk::physics::Environment;
 using ostk::physics::time::DateTime;
+using ostk::physics::time::Duration;
 using ostk::physics::time::Instant;
+using ostk::physics::time::Interval;
 using ostk::physics::time::Scale;
 using ostk::physics::unit::Angle;
 using ostk::physics::unit::Derived;
@@ -46,6 +53,7 @@ using ostk::astrodynamics::trajectory::Orbit;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
+using TabulatedOrbitModel = ostk::astrodynamics::trajectory::orbit::model::Tabulated;
 
 class OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform : public ::testing::Test
 {
@@ -140,6 +148,58 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, Calculate
     }
 }
 
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetValidityInterval)
+{
+    // Not bounded in time by default, nor when built on a trajectory that is not
+    {
+        EXPECT_EQ(transform_.getValidityInterval(), std::nullopt);
+        EXPECT_EQ(Transform::InertialPointing(orbit_, Quaternion::Unit()).getValidityInterval(), std::nullopt);
+    }
+
+    const Interval interval = Interval::Closed(
+        Instant::DateTime(DateTime(2018, 1, 1, 0, 0, 0), Scale::UTC),
+        Instant::DateTime(DateTime(2018, 1, 1, 0, 10, 0), Scale::UTC)
+    );
+
+    // Provided at construction
+    {
+        const Transform transform = {
+            DynamicProvider(
+                [](const Instant& anInstant) -> CoordinateTransform
+                {
+                    return CoordinateTransform::Identity(anInstant);
+                }
+            ),
+            Frame::GCRF(),
+            interval
+        };
+
+        EXPECT_EQ(transform.getValidityInterval(), interval);
+
+        const Transform copiedTransform = transform;
+        const std::unique_ptr<const Transform> clonedTransformUPtr(transform.clone());
+
+        EXPECT_EQ(copiedTransform.getValidityInterval(), interval);
+        EXPECT_EQ(clonedTransformUPtr->getValidityInterval(), interval);
+    }
+
+    // Derived from a bounded trajectory or orbit model
+    {
+        const Orbit tabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit_.getStatesAt(interval.generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            orbit_.getCelestialObject()
+        };
+
+        EXPECT_EQ(Transform::InertialPointing(tabulatedOrbit, Quaternion::Unit()).getValidityInterval(), interval);
+        EXPECT_EQ(
+            Transform::LocalOrbitalFramePointing(tabulatedOrbit, Orbit::FrameType::VVLH).getValidityInterval(), interval
+        );
+    }
+}
+
 TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetAxesAt)
 {
     {
@@ -182,5 +242,47 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, LocalOrbi
 {
     {
         EXPECT_NO_THROW(Transform::LocalOrbitalFramePointing(orbit_, Orbit::FrameType::VVLH));
+    }
+
+    // Bounded orbit: defined up to the end of the orbit, where the angular velocity is computed by backward difference
+    {
+        const Interval interval = Interval::Closed(
+            Instant::DateTime(DateTime(2018, 1, 1, 0, 0, 0), Scale::UTC),
+            Instant::DateTime(DateTime(2018, 1, 1, 0, 10, 0), Scale::UTC)
+        );
+
+        const Orbit tabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit_.getStatesAt(interval.generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            orbit_.getCelestialObject()
+        };
+
+        const Transform tabulatedTransform =
+            Transform::LocalOrbitalFramePointing(tabulatedOrbit, Orbit::FrameType::VVLH);
+        const Transform transform = Transform::LocalOrbitalFramePointing(orbit_, Orbit::FrameType::VVLH);
+
+        const Array<Instant> instants = {
+            interval.getStart(),
+            interval.getStart() + Duration::Minutes(5.0),
+            interval.getEnd() - Duration::Seconds(0.05),
+            interval.getEnd(),
+        };
+
+        for (const auto& instant : instants)
+        {
+            const State state = tabulatedTransform.calculateStateAt(instant);
+
+            // Uniform rotation of the VVLH frame along the circular orbit
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getAngularVelocity(), transform.calculateStateAt(instant).getAngularVelocity(), 1e-9
+            );
+        }
+
+        EXPECT_THROW(
+            tabulatedTransform.calculateStateAt(interval.getEnd() + Duration::Seconds(1.0)),
+            ostk::core::error::RuntimeError
+        );
     }
 }

@@ -166,6 +166,11 @@ const Instant& TargetScan::getEndInstant() const
     return endInstant_;
 }
 
+std::optional<Interval> TargetScan::getValidityInterval() const
+{
+    return Interval::Closed(startInstant_, endInstant_);
+}
+
 const Celestial& TargetScan::getCelestial() const
 {
     return *celestialSPtr_;

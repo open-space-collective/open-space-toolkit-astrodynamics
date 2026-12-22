@@ -115,6 +115,11 @@ Interval Tabulated::getInterval() const
     return Interval::Closed(this->stateArray_.getFirst().getInstant(), this->stateArray_.getLast().getInstant());
 }
 
+std::optional<Interval> Tabulated::getValidityInterval() const
+{
+    return this->getInterval();
+}
+
 Interpolator::Type Tabulated::getInterpolationType() const
 {
     return this->interpolationType_;

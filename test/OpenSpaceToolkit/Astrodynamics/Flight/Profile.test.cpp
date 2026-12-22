@@ -31,6 +31,7 @@
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile/Model/Transform.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
@@ -82,6 +83,7 @@ using ostk::astrodynamics::trajectory::Orbit;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using TabulatedOrbitModel = ostk::astrodynamics::trajectory::orbit::model::Tabulated;
+using TabulatedTrajectoryModel = ostk::astrodynamics::trajectory::model::Tabulated;
 using ostk::astrodynamics::trajectory::State;
 
 class OpenSpaceToolkit_Astrodynamics_Flight_Profile : public ::testing::Test
@@ -1310,6 +1312,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, CustomPointing_AngularVelo
     {
         const Profile profile = Profile::AlignedAndConstrainedPointing(orbit, nadirTargetSPtr, velocityTargetSPtr);
 
+        EXPECT_EQ(profile.getModel().getValidityInterval(), std::nullopt);
+
         for (const auto& instant : instants)
         {
             const State state = profile.getStateAt(instant);
@@ -1372,10 +1376,14 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, CustomPointing_AngularVelo
         const Array<State> tabulatedStates = orbit.getStatesAt(tabulatedInterval.generateGrid(Duration::Seconds(10.0)));
 
         const Orbit tabulatedOrbit = {
-            TabulatedOrbitModel(tabulatedStates, 1, Interpolator::Type::BarycentricRational), earthSPtr
+            TabulatedOrbitModel(tabulatedStates, Interpolator::Type::BarycentricRational), earthSPtr
         };
 
-        const Profile profile = Profile::AlignedAndConstrainedPointing(tabulatedOrbit, nadirTargetSPtr, velocityTargetSPtr);
+        const Profile profile =
+            Profile::AlignedAndConstrainedPointing(tabulatedOrbit, nadirTargetSPtr, velocityTargetSPtr);
+
+        // The model of the profile is defined wherever the orbit is
+        EXPECT_EQ(profile.getModel().getValidityInterval(), tabulatedInterval);
 
         const Array<Instant> tabulatedInstants = {
             tabulatedInterval.getStart(),                            // Forward difference
@@ -1392,15 +1400,154 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, CustomPointing_AngularVelo
             EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), w_B_GCRF_in_B_expected, 1e-9);
         }
 
-        // Outside of the tabulated range, the profile itself is undefined
+        // Outside of the tabulated interval, the profile itself is undefined
 
         EXPECT_THROW(
-            profile.getStateAt(tabulatedInterval.getStart() - Duration::Seconds(1.0)),
-            ostk::core::error::RuntimeError
+            profile.getStateAt(tabulatedInterval.getStart() - Duration::Seconds(1.0)), ostk::core::error::RuntimeError
         );
         EXPECT_THROW(
             profile.getStateAt(tabulatedInterval.getEnd() + Duration::Seconds(1.0)), ostk::core::error::RuntimeError
         );
+    }
+
+    // Tabulated target trajectory, defined over a narrower interval than the orbit: the one-sided differences are
+    // taken at the bounds of the target trajectory
+    {
+        const Interval targetInterval =
+            Interval::Closed(epoch + Duration::Minutes(2.0), epoch + Duration::Minutes(8.0));
+
+        // Pointing at the center of the Earth is equivalent to geocentric nadir pointing
+        const Trajectory earthCenterTrajectory = Trajectory::Position(Position::Meters({0.0, 0.0, 0.0}, Frame::ITRF()));
+
+        const Trajectory tabulatedEarthCenterTrajectory = {TabulatedTrajectoryModel(
+            earthCenterTrajectory.getStatesAt(targetInterval.generateGrid(Duration::Minutes(1.0))),
+            Interpolator::Type::Linear
+        )};
+
+        const Shared<const Profile::PointingTarget> earthCenterTargetSPtr =
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(tabulatedEarthCenterTrajectory, Vector3d::Z())
+            );
+
+        const Profile profile =
+            Profile::AlignedAndConstrainedPointing(orbit, earthCenterTargetSPtr, velocityTargetSPtr);
+
+        // The model of the profile is defined wherever both the orbit and the target trajectory are
+        EXPECT_EQ(profile.getModel().getValidityInterval(), targetInterval);
+
+        const Array<Instant> targetInstants = {
+            targetInterval.getStart(),                            // Forward difference
+            targetInterval.getStart() + Duration::Seconds(0.05),  // Forward difference (within one step)
+            targetInterval.getStart() + Duration::Minutes(3.0),   // Central difference
+            targetInterval.getEnd() - Duration::Seconds(0.05),    // Backward difference (within one step)
+            targetInterval.getEnd(),                              // Backward difference
+        };
+
+        for (const auto& instant : targetInstants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), w_B_GCRF_in_B_expected, 1e-12);
+        }
+
+        // Outside of the target interval, the profile is undefined even though the orbit is defined
+
+        EXPECT_THROW(
+            profile.getStateAt(targetInterval.getStart() - Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+        EXPECT_THROW(
+            profile.getStateAt(targetInterval.getEnd() + Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+
+        // The orbit and the target trajectory must be defined over a common interval
+
+        const Orbit disjointTabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit.getStatesAt(Interval::Closed(epoch + Duration::Minutes(10.0), epoch + Duration::Minutes(20.0))
+                                      .generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            earthSPtr
+        };
+
+        EXPECT_THROW(
+            Profile::AlignedAndConstrainedPointing(disjointTabulatedOrbit, earthCenterTargetSPtr, velocityTargetSPtr),
+            ostk::core::error::RuntimeError
+        );
+    }
+
+    // Nadir target trajectory of a tabulated orbit: defined up to the bounds of the orbit
+    {
+        const Interval tabulatedInterval = Interval::Closed(epoch, epoch + Duration::Minutes(10.0));
+
+        const Orbit tabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit.getStatesAt(tabulatedInterval.generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            earthSPtr
+        };
+
+        const Trajectory tabulatedNadirTrajectory = {Nadir(tabulatedOrbit)};
+        const Trajectory nadirTrajectory = {Nadir(orbit)};
+
+        const Profile tabulatedProfile = Profile::AlignedAndConstrainedPointing(
+            tabulatedOrbit,
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(tabulatedNadirTrajectory, Vector3d::Z())
+            ),
+            velocityTargetSPtr
+        );
+        const Profile profile = Profile::AlignedAndConstrainedPointing(
+            orbit,
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(nadirTrajectory, Vector3d::Z())
+            ),
+            velocityTargetSPtr
+        );
+
+        EXPECT_EQ(tabulatedProfile.getModel().getValidityInterval(), tabulatedInterval);
+
+        const Array<Instant> tabulatedInstants = {
+            tabulatedInterval.getStart(),                           // Forward difference
+            tabulatedInterval.getStart() + Duration::Minutes(5.0),  // Central difference
+            tabulatedInterval.getEnd(),                             // Backward difference
+        };
+
+        for (const auto& instant : tabulatedInstants)
+        {
+            const State state = tabulatedProfile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getAngularVelocity(), profile.getStateAt(instant).getAngularVelocity(), 1e-9
+            );
+        }
+    }
+
+    // Errors raised when evaluating the orientation are propagated, rather than marking a bound of the finite
+    // difference
+    {
+        const Instant failureInstant = epoch + Duration::Minutes(5.0);
+
+        const Quaternion q_B_GCRF = Quaternion::RotationVector(RotationVector::Z(Angle::Degrees(45.0)));
+
+        const Profile profile = Profile::CustomPointing(
+            orbit,
+            [failureInstant, q_B_GCRF](const State& aState) -> Quaternion
+            {
+                if (aState.getInstant() > failureInstant)
+                {
+                    throw ostk::core::error::runtime::Wrong("Instant");
+                }
+
+                return q_B_GCRF;
+            }
+        );
+
+        EXPECT_NO_THROW(profile.getStateAt(failureInstant - Duration::Seconds(1.0)));
+
+        // The forward probe lies beyond the failure instant
+        EXPECT_THROW(profile.getStateAt(failureInstant), ostk::core::error::runtime::Wrong);
     }
 }
 

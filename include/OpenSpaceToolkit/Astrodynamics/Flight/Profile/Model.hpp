@@ -3,9 +3,12 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Flight_Profile_Model__
 #define __OpenSpaceToolkit_Astrodynamics_Flight_Profile_Model__
 
+#include <optional>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 
 #include <OpenSpaceToolkit/Physics/Time/Instant.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Interval.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State.hpp>
 
@@ -25,6 +28,7 @@ using ostk::core::type::String;
 using ostk::physics::coordinate::Axes;
 using ostk::physics::coordinate::Frame;
 using ostk::physics::time::Instant;
+using ostk::physics::time::Interval;
 
 using ostk::astrodynamics::trajectory::State;
 
@@ -89,6 +93,17 @@ class Model
 
         return *modelPtr;
     }
+
+    /// @brief Get the time interval over which the model is defined.
+    ///
+    /// @details Models that can only be evaluated over a bounded time interval (e.g. tabulated models) provide it, and
+    /// throw when evaluated outside of it. Other models can be evaluated at any instant.
+    ///
+    /// @note This is a virtual getter rather than a data member as this class is a virtual base: any data member would
+    /// move it away from the start of the derived objects, which the Python bindings (nanobind) do not support.
+    ///
+    /// @return The time interval over which the model is defined, or std::nullopt if the model is not bounded in time.
+    virtual std::optional<Interval> getValidityInterval() const;
 
     /// @brief Calculate state at a given instant.
     ///

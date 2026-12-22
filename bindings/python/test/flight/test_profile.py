@@ -15,6 +15,7 @@ from ostk.physics.time import Duration
 from ostk.physics.time import Time
 from ostk.physics.time import Scale
 from ostk.physics.time import Instant
+from ostk.physics.time import Interval
 from ostk.physics.unit import Length
 from ostk.physics.unit import Angle
 from ostk.physics.coordinate import Transform
@@ -29,6 +30,7 @@ from ostk.astrodynamics import Trajectory
 from ostk.astrodynamics.trajectory import Orbit
 from ostk.astrodynamics.trajectory import State
 from ostk.astrodynamics.trajectory.model import TargetScan
+from ostk.astrodynamics.trajectory.orbit.model import Tabulated as TabulatedOrbitModel
 from ostk.astrodynamics.flight import Profile
 from ostk.astrodynamics.flight.profile.model import Transform as TransformModel
 from ostk.astrodynamics.flight.profile.model import Tabulated as TabulatedModel
@@ -312,3 +314,43 @@ class TestProfile:
 
         assert len(state.get_angular_velocity()) == 3
         assert np.linalg.norm(state.get_angular_velocity()) > 0.0
+
+    def test_custom_pointing_angular_velocity_tabulated_orbit(
+        self, orbit: Orbit, instant: Instant, environment: Environment
+    ):
+        interval = Interval.closed(instant, instant + Duration.minutes(10.0))
+
+        tabulated_orbit = Orbit(
+            model=TabulatedOrbitModel(
+                states=orbit.get_states_at(
+                    interval.generate_grid(Duration.seconds(10.0))
+                ),
+                initial_revolution_number=1,
+                interpolation_type=Interpolator.Type.BarycentricRational,
+            ),
+            celestial_object=environment.get_celestial_object_with_name("Earth"),
+        )
+
+        profile = Profile.aligned_and_constrained_pointing(
+            orbit=tabulated_orbit,
+            alignment_pointing_target=Profile.PointingTarget(
+                Profile.PointingTarget.Type.GeocentricNadir, [0.0, 0.0, 1.0]
+            ),
+            clocking_pointing_target=Profile.PointingTarget(
+                Profile.PointingTarget.Type.VelocityECI, [1.0, 0.0, 0.0]
+            ),
+        )
+
+        assert profile.get_model().get_validity_interval() == interval
+
+        # One-sided differences at the bounds of the validity interval of the tabulated orbit
+        for evaluation_instant in (interval.get_start(), interval.get_end()):
+            state = profile.get_state_at(evaluation_instant)
+
+            assert np.linalg.norm(state.get_angular_velocity()) > 0.0
+
+        with pytest.raises(RuntimeError):
+            profile.get_state_at(interval.get_start() - Duration.seconds(1.0))
+
+        with pytest.raises(RuntimeError):
+            profile.get_state_at(interval.get_end() + Duration.seconds(1.0))

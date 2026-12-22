@@ -126,6 +126,11 @@ class Tabulated : public virtual Model
     /// @return Interval of the model
     Interval getInterval() const;
 
+    /// @brief Get the time interval over which the model is defined: that of its states.
+    ///
+    /// @return The validity interval of the model.
+    virtual std::optional<Interval> getValidityInterval() const override;
+
     /// @brief Get the interpolation type
     ///
     /// @return Interpolation type

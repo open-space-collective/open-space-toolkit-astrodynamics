@@ -168,6 +168,11 @@ Interval Tabulated::getInterval() const
     return Interval::Closed(firstState_->getInstant(), lastState_->getInstant());
 }
 
+std::optional<Interval> Tabulated::getValidityInterval() const
+{
+    return this->getInterval();
+}
+
 Interpolator::Type Tabulated::getInterpolationType() const
 {
     // Since all interpolators are of the same type, we can just return the type of the first one.

@@ -16,9 +16,14 @@ namespace profile
 namespace model
 {
 
-Transform::Transform(const DynamicProvider& aDynamicTransformProvider, const Shared<const Frame>& aFrameSPtr)
+Transform::Transform(
+    const DynamicProvider& aDynamicTransformProvider,
+    const Shared<const Frame>& aFrameSPtr,
+    const std::optional<Interval>& aValidityInterval
+)
     : transformProvider_(aDynamicTransformProvider),
-      frameSPtr_(aFrameSPtr)
+      frameSPtr_(aFrameSPtr),
+      validityInterval_(aValidityInterval)
 {
     if (frameSPtr_ == nullptr)
     {
@@ -29,6 +34,11 @@ Transform::Transform(const DynamicProvider& aDynamicTransformProvider, const Sha
 Transform* Transform::clone() const
 {
     return new Transform(*this);
+}
+
+std::optional<Interval> Transform::getValidityInterval() const
+{
+    return validityInterval_;
 }
 
 std::ostream& operator<<(std::ostream& anOutputStream, const Transform& aTransformModel)
@@ -120,7 +130,7 @@ Transform Transform::InertialPointing(const Trajectory& aTrajectory, const Quate
         }
     };
 
-    return {dynamicTransformProvider, Frame::GCRF()};
+    return {dynamicTransformProvider, Frame::GCRF(), aTrajectory.getModel().getValidityInterval()};
 }
 
 Transform Transform::LocalOrbitalFramePointing(
@@ -140,7 +150,7 @@ Transform Transform::LocalOrbitalFramePointing(
         }
     };
 
-    return {dynamicTransformProvider, Frame::GCRF()};
+    return {dynamicTransformProvider, Frame::GCRF(), anOrbit.getModel().getValidityInterval()};
 }
 
 bool Transform::operator==(const Model& aModel) const

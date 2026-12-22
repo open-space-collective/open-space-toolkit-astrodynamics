@@ -6,6 +6,7 @@
 #include <OpenSpaceToolkit/Physics/Time/DateTime.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Duration.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Instant.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Interval.hpp>
 #include <OpenSpaceToolkit/Physics/Time/Scale.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
@@ -13,11 +14,14 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
 
 #include <Global.test.hpp>
 
+using ostk::core::container::Array;
 using ostk::core::type::Shared;
 
+using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::object::Vector6d;
 using ostk::mathematics::object::VectorXd;
 
@@ -29,6 +33,7 @@ using ostk::physics::environment::object::celestial::Earth;
 using ostk::physics::time::DateTime;
 using ostk::physics::time::Duration;
 using ostk::physics::time::Instant;
+using ostk::physics::time::Interval;
 using ostk::physics::time::Scale;
 using ostk::physics::unit::Angle;
 using ostk::physics::unit::Length;
@@ -40,6 +45,7 @@ using ostk::astrodynamics::trajectory::Orbit;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
+using TabulatedOrbitModel = ostk::astrodynamics::trajectory::orbit::model::Tabulated;
 
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir : public ::testing::Test
 {
@@ -74,12 +80,42 @@ class OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir : public ::testing::
     const Duration stepSize_ = Duration::Seconds(1e-2);
     const Orbit orbit_ = BuildOrbit(epoch_, Length::Kilometers(7000.0));
     const Orbit differentOrbit_ = BuildOrbit(epoch_, Length::Kilometers(7100.0));
+    const Interval tabulatedInterval_ = Interval::Closed(epoch_, epoch_ + Duration::Minutes(2.0));
+    const Orbit tabulatedOrbit_ = {
+        TabulatedOrbitModel(
+            orbit_.getStatesAt(tabulatedInterval_.generateGrid(Duration::Seconds(1.0))),
+            Interpolator::Type::BarycentricRational
+        ),
+        orbit_.getCelestialObject()
+    };
 };
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, Constructor)
 {
     EXPECT_NO_THROW(Nadir nadirModel(orbit_));
     EXPECT_NO_THROW(Nadir nadirModel(orbit_, stepSize_));
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, GetValidityInterval)
+{
+    // Neither the nadir model nor the Kepler orbit model it is built on are bounded in time
+    {
+        EXPECT_EQ(Nadir(orbit_).getValidityInterval(), std::nullopt);
+        EXPECT_EQ(orbit_.getModel().getValidityInterval(), std::nullopt);
+    }
+
+    // The nadir model is defined wherever its orbit is
+    {
+        const Nadir nadirModel(tabulatedOrbit_);
+
+        EXPECT_EQ(nadirModel.getValidityInterval(), tabulatedInterval_);
+
+        const Nadir copiedNadirModel = nadirModel;
+        const std::unique_ptr<const Nadir> clonedNadirModelUPtr(nadirModel.clone());
+
+        EXPECT_EQ(copiedNadirModel.getValidityInterval(), tabulatedInterval_);
+        EXPECT_EQ(clonedNadirModelUPtr->getValidityInterval(), tabulatedInterval_);
+    }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, CalculateStateAt)
@@ -103,6 +139,44 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, CalculateStateAt)
         };
 
         EXPECT_VECTORS_ALMOST_EQUAL(coordinates, expectedCoordinates, 1e-5);
+    }
+
+    // Bounded orbit: defined up to the bounds of the orbit, where the stencil of the velocity interpolation is shifted
+    // to lie within it (the orbit is densely tabulated, for its interpolation error not to mask that of the stencil)
+    {
+        const Nadir nadirModel(orbit_);
+        const Nadir tabulatedNadirModel(tabulatedOrbit_);
+
+        const Array<Instant> instants = {
+            tabulatedInterval_.getStart(),
+            tabulatedInterval_.getStart() + Duration::Milliseconds(5.0),
+            tabulatedInterval_.getStart() + Duration::Minutes(1.0),
+            tabulatedInterval_.getEnd() - Duration::Milliseconds(5.0),
+            tabulatedInterval_.getEnd(),
+        };
+
+        for (const auto& instant : instants)
+        {
+            const State state = tabulatedNadirModel.calculateStateAt(instant);
+
+            const State expectedState = nadirModel.calculateStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getPosition().getCoordinates(), expectedState.getPosition().getCoordinates(), 1e-6
+            );
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getVelocity().getCoordinates(), expectedState.getVelocity().getCoordinates(), 1e-5
+            );
+        }
+
+        EXPECT_THROW(
+            tabulatedNadirModel.calculateStateAt(tabulatedInterval_.getStart() - Duration::Seconds(1.0)),
+            ostk::core::error::RuntimeError
+        );
+        EXPECT_THROW(
+            tabulatedNadirModel.calculateStateAt(tabulatedInterval_.getEnd() + Duration::Seconds(1.0)),
+            ostk::core::error::RuntimeError
+        );
     }
 }
 

@@ -30,6 +30,11 @@ std::ostream& operator<<(std::ostream& anOutputStream, const Model& aModel)
     return anOutputStream;
 }
 
+std::optional<Interval> Model::getValidityInterval() const
+{
+    return std::nullopt;
+}
+
 Array<State> Model::calculateStatesAt(const Array<Instant>& anInstantArray) const
 {
     if (anInstantArray.isEmpty())

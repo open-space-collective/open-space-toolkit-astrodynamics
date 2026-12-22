@@ -3,6 +3,7 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Flight_Profile__
 #define __OpenSpaceToolkit_Astrodynamics_Flight_Profile__
 
+#include <optional>
 #include <set>
 
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
@@ -306,12 +307,16 @@ class Profile
 
     /// @brief Constructs a flight profile with constant inertial pointing
     ///
+    /// The validity interval of the model of the profile is that of the trajectory model.
+    ///
     /// @param aTrajectory A trajectory
     /// @param aQuaternion A pointing in GCRF
     /// @return Flight profile
     static Profile ConstantInertialPointing(const Trajectory& aTrajectory, const Quaternion& aQuaternion);
 
     /// @brief Constructs a flight profile with a constant local orbital frame pointing
+    ///
+    /// The validity interval of the model of the profile is that of the orbit model.
     ///
     /// @param anOrbit An orbit
     /// @param anOrbitalFrameType An orbital frame type
@@ -336,9 +341,11 @@ class Profile
     /// central body (geodetic nadir, ECEF velocity and sliding ground velocity). See AlignAndConstrainGenerator for
     /// details on how the orientation is computed.
     ///
-    /// The angular velocity of the body frame is computed by finite difference of the generated orientation: a central
-    /// difference is used, falling back to a forward (resp. backward) difference at the start (resp. end) of the time
-    /// range over which the orbit and the targets are defined (e.g. a tabulated orbit or target trajectory).
+    /// The angular velocity of the body frame is computed by central difference of the generated orientation. If the
+    /// orbit or target trajectory models have a validity interval (e.g. a tabulated orbit or target trajectory), the
+    /// probes of the difference are kept within their intersection, so that it becomes a forward (resp. backward)
+    /// difference at its start (resp. end). The profile is then only defined over that intersection, which becomes the
+    /// validity interval of its model.
     ///
     /// @code{.cpp}
     ///              Orbit orbit = { ... };
@@ -371,9 +378,11 @@ class Profile
 
     /// @brief Construct a flight profile with fully custom pointing
     ///
-    /// The angular velocity of the body frame is computed by finite difference of the generated orientation: a central
-    /// difference is used, falling back to a forward (resp. backward) difference at the start (resp. end) of the time
-    /// range over which the orbit and the orientation generator are defined (e.g. a tabulated orbit).
+    /// The angular velocity of the body frame is computed by central difference of the generated orientation. If the
+    /// orbit model has a validity interval (e.g. a tabulated orbit), the probes of the difference are kept within it,
+    /// so that it becomes a forward (resp. backward) difference at its start (resp. end). The profile is then only
+    /// defined over that interval, which becomes the validity interval of its model, and the orientation generator must
+    /// be defined over it as well.
     ///
     /// @param anOrbit An orbit
     /// @param anOrientationGenerator An orientation generator
@@ -472,6 +481,23 @@ class Profile
     /// [rad/s]
     static Vector3d ComputeAngularVelocity(
         const Quaternion& aStartOrientation, const Quaternion& anEndOrientation, const Duration& aTimeStep
+    );
+
+    /// @brief Construct a flight profile with custom target pointing, defined over a given time interval.
+    ///
+    /// The angular velocity of the body frame is computed by central difference of the generated orientation, whose
+    /// probes are kept within the validity interval (if any), so that it becomes a forward (resp. backward) difference
+    /// at its start (resp. end). The validity interval is that of the model of the profile.
+    ///
+    /// @param anOrbit An orbit
+    /// @param anOrientationGenerator An orientation generator
+    /// @param aValidityInterval The time interval over which the orbit and the orientation generator are defined, or
+    /// std::nullopt if they are not bounded in time
+    /// @return Flight profile
+    static Profile CustomPointing(
+        const trajectory::Orbit& anOrbit,
+        const std::function<Quaternion(const State&)>& anOrientationGenerator,
+        const std::optional<Interval>& aValidityInterval
     );
 };
 

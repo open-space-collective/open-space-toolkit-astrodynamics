@@ -1,5 +1,6 @@
 /// Apache License 2.0
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -237,81 +238,47 @@ Profile Profile::AlignedAndConstrainedPointing(
         anAngularClockingOffset
     );
 
-    return Profile::CustomPointing(anOrbit, orientationGenerator);
+    // The orientation is only defined where the orbit and the trajectories of the targets are all defined.
+    std::optional<Interval> validityInterval = anOrbit.getModel().getValidityInterval();
+
+    for (const auto& pointingTargetSPtr : {anAlignmentPointingTargetSPtr, aClockingPointingTargetSPtr})
+    {
+        if ((pointingTargetSPtr->type != PointingTarget::Type::TrajectoryPosition) &&
+            (pointingTargetSPtr->type != PointingTarget::Type::TrajectoryVelocity) &&
+            (pointingTargetSPtr->type != PointingTarget::Type::TrajectorySlidingGroundVelocity))
+        {
+            continue;
+        }
+
+        const std::optional<Interval> targetValidityInterval =
+            std::static_pointer_cast<const TrajectoryPointingTarget>(pointingTargetSPtr)
+                ->trajectory.getModel()
+                .getValidityInterval();
+
+        if (!targetValidityInterval.has_value())
+        {
+            continue;
+        }
+
+        validityInterval = validityInterval.has_value() ? validityInterval->getIntersectionWith(*targetValidityInterval)
+                                                        : *targetValidityInterval;
+
+        if (!validityInterval.has_value())
+        {
+            throw ostk::core::error::RuntimeError(
+                "The orbit and the target trajectories are not defined over a common time interval."
+            );
+        }
+    }
+
+    return Profile::CustomPointing(anOrbit, orientationGenerator, validityInterval);
 }
 
 Profile Profile::CustomPointing(
     const trajectory::Orbit& anOrbit, const std::function<Quaternion(const State&)>& anOrientationGenerator
 )
 {
-    // Copy the orbit and orientation generator to avoid dangling references.
-    auto dynamicProviderGenerator = [anOrbit, anOrientationGenerator](const Instant& anInstant) -> Transform
-    {
-        const auto orientationAt = [&anOrbit, &anOrientationGenerator](const Instant& anEvaluationInstant) -> Quaternion
-        {
-            return anOrientationGenerator(anOrbit.getStateAt(anEvaluationInstant).inFrame(DEFAULT_PROFILE_FRAME));
-        };
-
-        // The orbit or the orientation generator may only be defined over a bounded time range (e.g. tabulated orbit
-        // or tabulated target trajectory): a failing evaluation marks a boundary of that range.
-        const auto tryOrientationAt = [&orientationAt](const Instant& anEvaluationInstant) -> std::optional<Quaternion>
-        {
-            try
-            {
-                return orientationAt(anEvaluationInstant);
-            }
-            catch (const std::exception&)
-            {
-                return std::nullopt;
-            }
-        };
-
-        const Duration& step = ANGULAR_VELOCITY_FINITE_DIFFERENCE_STEP;
-
-        const std::optional<Quaternion> q_B_GCRF_previous = tryOrientationAt(anInstant - step);
-
-        const State state = anOrbit.getStateAt(anInstant).inFrame(DEFAULT_PROFILE_FRAME);
-        const Quaternion q_B_GCRF = anOrientationGenerator(state);
-
-        const std::optional<Quaternion> q_B_GCRF_next = tryOrientationAt(anInstant + step);
-
-        const Vector3d w_B_GCRF_in_B = [&]() -> Vector3d
-        {
-            if (q_B_GCRF_previous.has_value() && q_B_GCRF_next.has_value())
-            {
-                // Central difference
-                return Profile::ComputeAngularVelocity(*q_B_GCRF_previous, *q_B_GCRF_next, step * 2.0);
-            }
-
-            if (q_B_GCRF_next.has_value())
-            {
-                // Forward difference (start of the time range)
-                return Profile::ComputeAngularVelocity(q_B_GCRF, *q_B_GCRF_next, step);
-            }
-
-            if (q_B_GCRF_previous.has_value())
-            {
-                // Backward difference (end of the time range)
-                return Profile::ComputeAngularVelocity(*q_B_GCRF_previous, q_B_GCRF, step);
-            }
-
-            throw ostk::core::error::RuntimeError(
-                "Cannot compute the angular velocity at [{}]: the orientation is undefined at both [{}] and [{}].",
-                anInstant.toString(),
-                (anInstant - step).toString(),
-                (anInstant + step).toString()
-            );
-        }();
-
-        const Position position = state.getPosition();
-        const Velocity velocity = state.getVelocity();
-
-        return Transform::Active(
-            anInstant, -position.getCoordinates(), -velocity.getCoordinates(), q_B_GCRF, w_B_GCRF_in_B
-        );
-    };
-
-    return Profile(TransformModel(DynamicProvider(dynamicProviderGenerator), DEFAULT_PROFILE_FRAME));
+    return Profile::CustomPointing(anOrbit, anOrientationGenerator, anOrbit.getModel().getValidityInterval());
 }
 
 std::function<Quaternion(const State&)> Profile::AlignAndConstrainGenerator(
@@ -614,6 +581,66 @@ Vector3d Profile::ComputeAngularVelocity(
 
     // The rotation vector is expressed in the body frame, hence so is the angular velocity.
     return vectorPart * (rotationAngle_rad / vectorPartNorm / aTimeStep.inSeconds());
+}
+
+Profile Profile::CustomPointing(
+    const trajectory::Orbit& anOrbit,
+    const std::function<Quaternion(const State&)>& anOrientationGenerator,
+    const std::optional<Interval>& aValidityInterval
+)
+{
+    // Copy the orbit and orientation generator to avoid dangling references.
+    auto dynamicProviderGenerator = [anOrbit, anOrientationGenerator, aValidityInterval](const Instant& anInstant
+                                    ) -> Transform
+    {
+        if (aValidityInterval.has_value() && !aValidityInterval->contains(anInstant))
+        {
+            throw ostk::core::error::RuntimeError(
+                "Provided instant [{}] is outside of the validity interval [{}] of the profile.",
+                anInstant.toString(),
+                aValidityInterval->toString()
+            );
+        }
+
+        const State state = anOrbit.getStateAt(anInstant).inFrame(DEFAULT_PROFILE_FRAME);
+        const Quaternion q_B_GCRF = anOrientationGenerator(state);
+
+        const auto orientationAt = [&](const Instant& anEvaluationInstant) -> Quaternion
+        {
+            if (anEvaluationInstant == anInstant)
+            {
+                return q_B_GCRF;
+            }
+
+            return anOrientationGenerator(anOrbit.getStateAt(anEvaluationInstant).inFrame(DEFAULT_PROFILE_FRAME));
+        };
+
+        // Central difference, whose probes are kept within the validity interval (if any): the difference becomes
+        // forward (resp. backward) within one step of the start (resp. end) of the interval.
+        const Duration& step = ANGULAR_VELOCITY_FINITE_DIFFERENCE_STEP;
+
+        Instant previousInstant = anInstant - step;
+        Instant nextInstant = anInstant + step;
+
+        if (aValidityInterval.has_value())
+        {
+            previousInstant = std::max(previousInstant, aValidityInterval->getStart());
+            nextInstant = std::min(nextInstant, aValidityInterval->getEnd());
+        }
+
+        const Vector3d w_B_GCRF_in_B = Profile::ComputeAngularVelocity(
+            orientationAt(previousInstant), orientationAt(nextInstant), nextInstant - previousInstant
+        );
+
+        const Position position = state.getPosition();
+        const Velocity velocity = state.getVelocity();
+
+        return Transform::Active(
+            anInstant, -position.getCoordinates(), -velocity.getCoordinates(), q_B_GCRF, w_B_GCRF_in_B
+        );
+    };
+
+    return Profile(TransformModel(DynamicProvider(dynamicProviderGenerator), DEFAULT_PROFILE_FRAME, aValidityInterval));
 }
 
 }  // namespace flight

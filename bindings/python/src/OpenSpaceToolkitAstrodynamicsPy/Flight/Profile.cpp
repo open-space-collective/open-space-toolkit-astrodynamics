@@ -357,6 +357,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             R"doc(
                 Create a profile with constant inertial pointing.
 
+                The validity interval of the model of the profile is that of the trajectory model.
+
                 Args:
                     trajectory (Trajectory): The trajectory.
                     quaternion (Quaternion): The pointing in GCRF.
@@ -373,6 +375,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             &Profile::ConstantLocalOrbitalFramePointing,
             R"doc(
                 Create a profile with a constant local orbital frame pointing.
+
+                The validity interval of the model of the profile is that of the orbit model.
 
                 Args:
                     orbit (Orbit): The orbit.
@@ -398,10 +402,11 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
 
                 The celestial object of the orbit is used for the target types that depend on the rotation or shape of the central body (geodetic nadir, ECEF velocity and sliding ground velocity). See `align_and_constrain_generator` for details on how the orientation is computed.
 
-                The angular velocity of the body frame is computed by finite difference of the generated orientation:
-                a central difference is used, falling back to a forward (resp. backward) difference at the start
-                (resp. end) of the time range over which the orbit and the targets are defined (e.g. a tabulated
-                orbit or target trajectory).
+                The angular velocity of the body frame is computed by central difference of the generated orientation.
+                If the orbit or target trajectory models have a validity interval (e.g. a tabulated orbit or target
+                trajectory), the probes of the difference are kept within their intersection, so that it becomes a
+                forward (resp. backward) difference at its start (resp. end). The profile is then only defined over
+                that intersection, which becomes the validity interval of its model.
 
                 Args:
                     orbit (Orbit): The orbit.
@@ -421,14 +426,15 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
 
         .def_static(
             "custom_pointing",
-            &Profile::CustomPointing,
+            overload_cast<const Orbit&, const std::function<Quaternion(const State&)>&>(&Profile::CustomPointing),
             R"doc(
                 Create a profile with fully custom pointing.
 
-                The angular velocity of the body frame is computed by finite difference of the generated orientation:
-                a central difference is used, falling back to a forward (resp. backward) difference at the start
-                (resp. end) of the time range over which the orbit and the orientation generator are defined
-                (e.g. a tabulated orbit).
+                The angular velocity of the body frame is computed by central difference of the generated orientation.
+                If the orbit model has a validity interval (e.g. a tabulated orbit), the probes of the difference are
+                kept within it, so that it becomes a forward (resp. backward) difference at its start (resp. end). The
+                profile is then only defined over that interval, which becomes the validity interval of its model, and
+                the orientation generator must be defined over it as well.
 
                 Args:
                     orbit (Orbit): The orbit.

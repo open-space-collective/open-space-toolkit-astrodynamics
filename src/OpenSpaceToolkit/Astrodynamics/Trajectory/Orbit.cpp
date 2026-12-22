@@ -389,7 +389,16 @@ Shared<const Frame> Orbit::getOrbitalFrame(const Orbit::FrameType& aFrameType) c
 
                 const Quaternion q_LOF_GCRF = anAttitudeGenerator(state);  // LOF -> Local Orbital Frame
 
-                const Duration delta = Duration::Seconds(0.1);  // TBM This should be a parameter
+                Duration delta = Duration::Seconds(0.1);  // TBM This should be a parameter
+
+                // Forward difference, unless the probe would lie beyond the end of the validity interval of the orbit
+                // model (if any): backward difference then.
+                const std::optional<Interval> validityInterval = this->getModel().getValidityInterval();
+
+                if (validityInterval.has_value() && ((anInstant + delta) > validityInterval->getEnd()))
+                {
+                    delta = -delta;
+                }
 
                 const Quaternion q_LOF_GCRF_next =
                     anAttitudeGenerator(this->getStateAt(anInstant + delta).inFrame(Frame::GCRF()));
