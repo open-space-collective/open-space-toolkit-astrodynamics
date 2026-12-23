@@ -366,8 +366,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw, Constr
     EXPECT_EQ(ungatedParameters.k, originalParameters.k);
     EXPECT_EQ(ungatedParameters.periapsisWeight, originalParameters.periapsisWeight);
     EXPECT_EQ(ungatedParameters.getMinimumPeriapsisRadius(), originalParameters.getMinimumPeriapsisRadius());
-    EXPECT_EQ(ungatedParameters.absoluteEffectivityThreshold, 0.0);
-    EXPECT_EQ(ungatedParameters.relativeEffectivityThreshold, 0.0);
+    EXPECT_FALSE(ungatedParameters.absoluteEffectivityThreshold.has_value());
+    EXPECT_FALSE(ungatedParameters.relativeEffectivityThreshold.has_value());
 
     const Vector5d controlWeights = ungatedParameters.getControlWeights();
     const Vector5d convergenceThresholds = ungatedParameters.getConvergenceThresholds();
@@ -379,6 +379,69 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw, Constr
             EXPECT_EQ(convergenceThresholds(index), 0.0);
         }
     }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw, ConstructUngatedGuidanceLaw_AlwaysThrusts)
+{
+    // The effectivities are evaluated against a discretized true anomaly grid. When the current true anomaly lies
+    // in between two grid points, close to the least effective true anomaly, the current thrust can be marginally
+    // less effective than every sampled one, which yields a negative relative effectivity. The ungated guidance law
+    // must still thrust there.
+    //
+    // Here, the semi-major axis is raised on an eccentric orbit: the least effective true anomaly is the apoapsis
+    // (180 deg), which lies in between two grid points (the default grid has 50 points over [0, 2 pi]).
+    const COE targetCOE = {
+        Length::Meters(7010.0e3),
+        0.0,
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+    };
+
+    const QLaw::Parameters parameters = {
+        {
+            {COE::Element::SemiMajorAxis, {1.0, 0.0}},
+        },
+    };
+
+    const QLaw qlaw = {
+        targetCOE,
+        gravitationalParameter_,
+        parameters,
+        QLaw::COEDomain::Osculating,
+        QLaw::GradientStrategy::Analytical,
+    };
+
+    const COE currentCOE = {
+        Length::Meters(7000.0e3),
+        0.01,
+        Angle::Degrees(98.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(180.0),
+    };
+
+    const COE::CartesianState cartesianState = currentCOE.getCartesianState(gravitationalParameter_, Frame::GCRF());
+    const State state = {Instant::J2000(), cartesianState.first, cartesianState.second};
+
+    const Shared<GuidanceLaw> ungatedGuidanceLawSPtr = qlaw.constructUngatedGuidanceLaw();
+
+    // The relative effectivity is negative, so a 0.0 relative effectivity threshold would gate the thrust
+    const Tuple<double, double> effectivity =
+        std::dynamic_pointer_cast<QLaw>(ungatedGuidanceLawSPtr)->computeEffectivity(state, thrustAcceleration_);
+
+    EXPECT_LT(std::get<0>(effectivity), 0.0);
+
+    const Vector3d thrustAcceleration = ungatedGuidanceLawSPtr->calculateThrustAccelerationAt(
+        state.getInstant(),
+        state.getPosition().getCoordinates(),
+        state.getVelocity().getCoordinates(),
+        thrustAcceleration_,
+        Frame::GCRF()
+    );
+
+    EXPECT_NEAR(thrustAcceleration.norm(), thrustAcceleration_, 1e-15);
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw, ComputeOrbitalElementsMaximalChange)

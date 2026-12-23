@@ -5167,6 +5167,132 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Segment, Regression_Solve_Negat
     EXPECT_NO_THROW(maneuverSegment.solve(initialState, Duration::Days(30.0), previousManeuverIntervals));
 }
 
+TEST_F(
+    OpenSpaceToolkit_Astrodynamics_Trajectory_Segment,
+    Regression_Solve_NegativeMassFlowRateAfterZeroMassFlowRate_UngatedQLawAroundLeastEffectiveTrueAnomaly
+)
+{
+    // This test reproduces an issue where the ungated Q-Law, used to extract the maneuvers, stopped thrusting around
+    // the least effective true anomaly. Leading to a negative mass flow rate after a zero mass flow rate error.
+    //
+    // The ungated Q-Law used to set the effectivity thresholds to 0.0 rather than disabling them. As the effectivities
+    // are evaluated against a discretized true anomaly grid, the relative effectivity is (slightly) negative when the
+    // current true anomaly is less effective than every sampled one, which happens in between the two grid points
+    // surrounding the least effective true anomaly.
+    //
+    // Here, the semi-major axis is raised on an eccentric orbit, and the maneuver (centered by the maximum maneuver
+    // duration constraint) goes through the apoapsis, which is the least effective true anomaly.
+    //
+    // It was fixed in https://github.com/open-space-collective/open-space-toolkit-astrodynamics/pull/782
+    const Shared<Celestial> earthSPtr = std::make_shared<Celestial>(Earth::FromModels(
+        std::make_shared<EarthGravitationalModel>(EarthGravitationalModel::Type::EGM96, std::nullopt, 0, 0),
+        nullptr,
+        nullptr
+    ));
+
+    const Instant initialInstant = Instant::DateTime(DateTime(2025, 1, 1, 0, 0, 0), Scale::UTC);
+
+    // Apoapsis is reached ~15 minutes after the initial instant
+    const COE initialCOE = {
+        Length::Meters(7000.0e3),
+        0.01,
+        Angle::Degrees(98.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(125.35),
+    };
+
+    const COE::CartesianState cartesianState =
+        initialCOE.getCartesianState(earthSPtr->getGravitationalParameter(), Frame::GCRF());
+
+    const Shared<const CoordinateBroker> coordinateBrokerSPtr = std::make_shared<CoordinateBroker>(CoordinateBroker({
+        CartesianPosition::Default(),
+        CartesianVelocity::Default(),
+        CoordinateSubset::Mass(),
+    }));
+
+    VectorXd initialCoordinates(7);
+    initialCoordinates << cartesianState.first.getCoordinates(), cartesianState.second.getCoordinates(), 200.0;
+
+    const State initialState(initialInstant, initialCoordinates, Frame::GCRF(), coordinateBrokerSPtr);
+
+    const Composite satelliteGeometry = Composite(Cuboid(
+        {0.0, 0.0, 0.0},
+        {ostk::mathematics::object::Vector3d {1.0, 0.0, 0.0},
+         ostk::mathematics::object::Vector3d {0.0, 1.0, 0.0},
+         ostk::mathematics::object::Vector3d {0.0, 0.0, 1.0}},
+        {1.0, 0.0, 0.0}
+    ));
+
+    const SatelliteSystem satelliteSystem(
+        Mass::Kilograms(180.0),  // dry mass
+        satelliteGeometry,
+        Matrix3d::Identity(),
+        0.0,
+        0.0,
+        PropulsionSystem(0.1, 1500.0)  // thrust (N), specific impulse (s)
+    );
+
+    const Environment environment(initialInstant, {earthSPtr});
+    const Array<Shared<Dynamics>> dynamics = Dynamics::FromEnvironment(environment);
+
+    // Q-Law targeting only SMA, without effectivity thresholds: the (gated) Q-Law thrusts continuously
+    const COE targetCOE = {
+        Length::Meters(7010.0e3),
+        0.0,
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+        Angle::Degrees(0.0),
+    };
+
+    const QLaw::Parameters qlawParams = {
+        {
+            {COE::Element::SemiMajorAxis, {1.0, 0.0}},
+        },
+    };
+
+    const Shared<QLaw> qlawSPtr = std::make_shared<QLaw>(
+        targetCOE,
+        earthSPtr->getGravitationalParameter(),
+        qlawParams,
+        QLaw::COEDomain::Osculating,
+        QLaw::GradientStrategy::Analytical
+    );
+
+    const Shared<Thruster> thrusterSPtr = std::make_shared<Thruster>(satelliteSystem, qlawSPtr);
+
+    const Shared<InstantCondition> segmentEndCondition = std::make_shared<InstantCondition>(
+        InstantCondition::Criterion::PositiveCrossing, initialInstant + Duration::Minutes(30.0)
+    );
+
+    const Segment maneuverSegment = Segment::Maneuver(
+        "QLaw Maneuver Segment",
+        segmentEndCondition,
+        thrusterSPtr,
+        dynamics,
+        defaultNumericalSolver_,
+        Segment::ManeuverConstraints(
+            std::nullopt,
+            {{Duration::Minutes(10.0), Segment::MaximumManeuverDurationViolationStrategy::Center}},
+            Duration::Minutes(30.0)
+        )
+    );
+
+    const Segment::Solution solution = maneuverSegment.solve(initialState, Duration::Hours(1.0));
+
+    const Array<Maneuver> maneuvers = solution.extractManeuvers(Frame::GCRF());
+
+    // The 30 minute candidate maneuver is centered down to 10 minutes, and thrusts throughout
+    ASSERT_EQ(maneuvers.getSize(), 1);
+    EXPECT_TRUE(maneuvers[0].getInterval().getStart().isNear(
+        initialInstant + Duration::Minutes(10.0), Duration::Microseconds(1.0)
+    ));
+    EXPECT_TRUE(maneuvers[0].getInterval().getEnd().isNear(
+        initialInstant + Duration::Minutes(20.0), Duration::Microseconds(1.0)
+    ));
+}
+
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Segment, StringFromMaximumManeuverDurationViolationStrategy)
 {
     {

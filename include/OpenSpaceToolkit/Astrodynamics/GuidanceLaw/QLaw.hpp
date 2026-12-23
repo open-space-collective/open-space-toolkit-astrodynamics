@@ -232,8 +232,8 @@ class QLaw : public GuidanceLaw
     /// @brief Construct an ungated Q-law from this instance.
     ///
     /// The new instance contains the same parameters as the original one, with the exception of the
-    /// convergence thresholds (which are set to zero), and the relative and absolute effectivities (which are also
-    /// set to zero).
+    /// convergence thresholds (which are set to zero), and the relative and absolute effectivity thresholds (which are
+    /// disabled).
     ///
     /// @return The ungated guidance law instance.
     virtual Shared<GuidanceLaw> constructUngatedGuidanceLaw() const override;

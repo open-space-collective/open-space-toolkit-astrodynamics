@@ -228,8 +228,8 @@ Shared<GuidanceLaw> QLaw::constructUngatedGuidanceLaw() const
         static_cast<Size>(parameters_.k),
         parameters_.periapsisWeight,
         parameters_.getMinimumPeriapsisRadius(),
-        0.0,  // absoluteEffectivityThreshold
-        0.0,  // relativeEffectivityThreshold
+        std::nullopt,  // absoluteEffectivityThreshold
+        std::nullopt,  // relativeEffectivityThreshold
     };
 
     return std::make_shared<QLaw>(
