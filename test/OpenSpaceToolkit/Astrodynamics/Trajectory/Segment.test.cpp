@@ -5182,6 +5182,8 @@ TEST_F(
     //
     // Here, the semi-major axis is raised on an eccentric orbit, and the maneuver (centered by the maximum maneuver
     // duration constraint) goes through the apoapsis, which is the least effective true anomaly.
+    //
+    // It was fixed in https://github.com/open-space-collective/open-space-toolkit-astrodynamics/pull/782
     const Shared<Celestial> earthSPtr = std::make_shared<Celestial>(Earth::FromModels(
         std::make_shared<EarthGravitationalModel>(EarthGravitationalModel::Type::EGM96, std::nullopt, 0, 0),
         nullptr,
