@@ -19,6 +19,8 @@ from ostk.astrodynamics.event_condition import (
         OrbitalElementCondition.Theory.Osculating,
         OrbitalElementCondition.Theory.BrouwerLyddaneMeanShort,
         OrbitalElementCondition.Theory.BrouwerLyddaneMeanLong,
+        OrbitalElementCondition.Theory.EcksteinUstinov,
+        OrbitalElementCondition.Theory.EcksteinUstinovKaula,
     )
 )
 def theory(request) -> OrbitalElementCondition.Theory:

@@ -16,6 +16,8 @@
 #include <OpenSpaceToolkit/Astrodynamics/EventCondition/OrbitalElementCondition.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanLong.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanShort.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinov.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinovKaula.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateBroker.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
@@ -46,6 +48,8 @@ using ostk::astrodynamics::eventcondition::OrbitalElementCondition;
 using ostk::astrodynamics::eventcondition::RealCondition;
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanLong;
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanShort;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinov;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinovKaula;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
 using ostk::astrodynamics::trajectory::state::CoordinateBroker;
@@ -77,6 +81,28 @@ class OpenSpaceToolkit_Astrodynamics_EventCondition_OrbitalElementCondition
             case OrbitalElementCondition::Theory::BrouwerLyddaneMeanLong:
                 return BrouwerLyddaneMeanLong(aSemiMajorAxis, anEccentricity, anInclination, aRaan, anAop, anAnomaly)
                     .getCartesianState(Earth::EGM2008.gravitationalParameter_, Frame::GCRF());
+            case OrbitalElementCondition::Theory::EcksteinUstinov:
+                return EcksteinUstinov(
+                           aSemiMajorAxis,
+                           anAop + anAnomaly,
+                           anEccentricity * std::cos(anAop.inRadians()),
+                           anEccentricity * std::sin(anAop.inRadians()),
+                           anInclination,
+                           aRaan
+                )
+                    .getCartesianState(Earth::EGM2008.gravitationalParameter_, Frame::GCRF());
+            case OrbitalElementCondition::Theory::EcksteinUstinovKaula:
+                return EcksteinUstinovKaula(
+                           aSemiMajorAxis,
+                           anAop + anAnomaly,
+                           anEccentricity * std::cos(anAop.inRadians()),
+                           anEccentricity * std::sin(anAop.inRadians()),
+                           anInclination,
+                           aRaan,
+                           Instant::J2000(),
+                           EcksteinUstinovKaula::DefaultDegree
+                )
+                    .getCartesianState(Earth::EGM2008.gravitationalParameter_, Frame::GCRF());
             default:
                 throw ostk::core::error::runtime::Wrong("Theory");
         }
@@ -87,7 +113,7 @@ class OpenSpaceToolkit_Astrodynamics_EventCondition_OrbitalElementCondition
     {
         const OrbitalElementCondition::Theory theory = GetParam();
 
-        // Brouwer-Lyddane mean theories interpret the last angle as a mean anomaly, so the previous state is built
+        // Mean theories interpret the last angle as a mean anomaly, so the previous state is built
         // one degree further along than for the osculating (true anomaly based) theory, to preserve the intended
         // crossing behavior across all three theories.
         const Angle previousAngle =
@@ -539,6 +565,8 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(
         OrbitalElementCondition::Theory::Osculating,
         OrbitalElementCondition::Theory::BrouwerLyddaneMeanShort,
-        OrbitalElementCondition::Theory::BrouwerLyddaneMeanLong
+        OrbitalElementCondition::Theory::BrouwerLyddaneMeanLong,
+        OrbitalElementCondition::Theory::EcksteinUstinov,
+        OrbitalElementCondition::Theory::EcksteinUstinovKaula
     )
 );

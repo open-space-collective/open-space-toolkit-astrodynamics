@@ -8,6 +8,8 @@
 #include <OpenSpaceToolkit/Astrodynamics/GuidanceLaw/QLaw.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanLong.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/BrouwerLyddaneMean/BrouwerLyddaneMeanShort.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinov.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/EcksteinUstinov/EcksteinUstinovKaula.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset.hpp>
 
@@ -33,6 +35,8 @@ using ostk::physics::coordinate::Velocity;
 
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanLong;
 using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanShort;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinov;
+using ostk::astrodynamics::trajectory::orbit::model::eu::EcksteinUstinovKaula;
 using ostk::astrodynamics::trajectory::State;
 using ostk::astrodynamics::trajectory::state::CoordinateSubset;
 
@@ -264,7 +268,7 @@ Vector3d QLaw::calculateThrustAccelerationAt(
         Position::Meters(positionCoordinates, frameSPtr_), Velocity::MetersPerSecond(velocityCoordinates, frameSPtr_)
     };
 
-    Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState);
+    Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState, anInstant);
 
     const Vector3d thrustDirection = computeThrustDirection(coeVector, aThrustAcceleration);
 
@@ -501,7 +505,7 @@ Tuple<double, double> QLaw::computeEffectivity(
 
     const COE::CartesianState cartesianState = {position, velocity};
 
-    Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState);
+    Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState, aState.getInstant());
 
     const Vector3d thrustVector = computeThrustVector(coeVector, aThrustAcceleration);
 
@@ -842,7 +846,8 @@ Vector5d QLaw::computeDeltaCOE(const Vector5d& aCOEVector) const
     };
 }
 
-Vector6d QLaw::convertCartesianStateToCOEVector(const COE::CartesianState& aCartesianState) const
+Vector6d QLaw::convertCartesianStateToCOEVector(const COE::CartesianState& aCartesianState, const Instant& anInstant)
+    const
 {
     Vector6d coeVector;
 
@@ -866,6 +871,23 @@ Vector6d QLaw::convertCartesianStateToCOEVector(const COE::CartesianState& aCart
             const BrouwerLyddaneMeanShort coe =
                 BrouwerLyddaneMeanShort::Cartesian(aCartesianState, gravitationalParameter_);
             coeVector = coe.getSIVector(COE::AnomalyType::True);
+            break;
+        }
+        case COEDomain::EcksteinUstinov:
+        {
+            const EcksteinUstinov ecksteinUstinov =
+                EcksteinUstinov::Cartesian(aCartesianState, gravitationalParameter_);
+            coeVector = EcksteinUstinov::COEFromNonSingularVector(ecksteinUstinov.getSIVector())
+                            .getSIVector(COE::AnomalyType::True);
+            break;
+        }
+        case COEDomain::EcksteinUstinovKaula:
+        {
+            const EcksteinUstinovKaula ecksteinUstinovKaula = EcksteinUstinovKaula::Cartesian(
+                aCartesianState, gravitationalParameter_, anInstant, EcksteinUstinovKaula::DefaultDegree
+            );
+            coeVector = EcksteinUstinov::COEFromNonSingularVector(ecksteinUstinovKaula.getSIVector())
+                            .getSIVector(COE::AnomalyType::True);
             break;
         }
         default:

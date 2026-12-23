@@ -902,6 +902,72 @@ TEST_F(
     }
 }
 
+TEST_F(OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw, EcksteinUstinovCOEDomains)
+{
+    // Near-circular, ~97.6 deg inclination orbit (the Eckstein-Ustinov theories are for near-circular, inclined orbits)
+    const Vector3d position = {1364745.6311035044, 6081608.288764103, -3009739.0476152804};
+    const Vector3d velocity = {368.80982226000657, -3421.284241386021, -6759.820581456799};
+    const Instant instant = Instant::DateTime(DateTime(2025, 3, 14, 6, 30, 0), Scale::UTC);
+
+    const double thrustAcceleration = 0.0161 / 193.3655889361863;
+
+    const COE targetCOE = {
+        Length::Kilometers(7000.0),
+        1.5e-4,
+        Angle::Degrees(97.6),
+        Angle::Degrees(0.0),
+        Angle::Degrees(90.0),
+        Angle::Degrees(0.0),
+    };
+
+    const QLaw::Parameters parameters = {
+        {
+            {COE::Element::SemiMajorAxis, {1.0, 10.0}},
+            {COE::Element::Eccentricity, {1.0, 1e-5}},
+        },
+    };
+
+    const Vector3d osculatingAcceleration =
+        QLaw(targetCOE, gravitationalParameter_, parameters, QLaw::COEDomain::Osculating)
+            .calculateThrustAccelerationAt(instant, position, velocity, thrustAcceleration, Frame::GCRF());
+
+    for (const QLaw::COEDomain coeDomain : {QLaw::COEDomain::EcksteinUstinov, QLaw::COEDomain::EcksteinUstinovKaula})
+    {
+        for (const QLaw::GradientStrategy gradientStrategy :
+             {QLaw::GradientStrategy::Analytical, QLaw::GradientStrategy::FiniteDifference})
+        {
+            const QLaw qlaw = {targetCOE, gravitationalParameter_, parameters, coeDomain, gradientStrategy};
+
+            EXPECT_EQ(coeDomain, qlaw.getCOEDomain());
+
+            const Shared<QLaw> ungatedQLawSPtr = std::dynamic_pointer_cast<QLaw>(qlaw.constructUngatedGuidanceLaw());
+            EXPECT_EQ(coeDomain, ungatedQLawSPtr->getCOEDomain());
+
+            const Vector3d acceleration =
+                qlaw.calculateThrustAccelerationAt(instant, position, velocity, thrustAcceleration, Frame::GCRF());
+
+            EXPECT_TRUE(acceleration.array().isFinite().all());
+            EXPECT_NEAR(thrustAcceleration, acceleration.norm(), 1e-12);
+
+            // Mean elements differ from osculating ones: the thrust direction differs
+            EXPECT_GT((acceleration - osculatingAcceleration).norm(), 1e-9);
+
+            const State state = {
+                instant,
+                Position::Meters(position, Frame::GCRF()),
+                Velocity::MetersPerSecond(velocity, Frame::GCRF()),
+            };
+
+            const Tuple<double, double> effectivity = qlaw.computeEffectivity(state, thrustAcceleration);
+
+            EXPECT_GE(std::get<0>(effectivity), 0.0);
+            EXPECT_LE(std::get<0>(effectivity), 1.0);
+            EXPECT_GT(std::get<1>(effectivity), 0.0);
+            EXPECT_LE(std::get<1>(effectivity), 1.0);
+        }
+    }
+}
+
 class OpenSpaceToolkit_Astrodynamics_Dynamics_Thruster_GuidanceLaw_QLaw_Effectivity
     : public ::testing::TestWithParam<std::tuple<QLaw::GradientStrategy, QLaw::COEDomain>>
 {
