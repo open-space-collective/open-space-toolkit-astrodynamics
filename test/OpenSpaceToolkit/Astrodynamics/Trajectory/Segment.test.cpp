@@ -5303,6 +5303,8 @@ TEST_F(
     // thrust arcs shorter than the minimum maneuver duration.
     //
     // All the thrust in the segment solution must belong to an accepted maneuver.
+    //
+    // It tests the fix: https://github.com/open-space-collective/open-space-toolkit-astrodynamics/pull/783
     const Shared<Celestial> earthSPtr = std::make_shared<Celestial>(Earth::FromModels(
         std::make_shared<EarthGravitationalModel>(EarthGravitationalModel::Type::EGM96, std::nullopt, 10, 10),
         nullptr,
