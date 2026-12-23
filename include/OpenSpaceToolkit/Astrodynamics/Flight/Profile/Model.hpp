@@ -94,16 +94,21 @@ class Model
         return *modelPtr;
     }
 
-    /// @brief Get the time interval over which the model is defined.
+    /// @brief Get the continuous interval around a given instant.
     ///
-    /// @details Models that can only be evaluated over a bounded time interval (e.g. tabulated models) provide it, and
-    /// throw when evaluated outside of it. Other models can be evaluated at any instant.
+    /// @details This is the time interval around the instant over which the state varies continuously with time: it
+    /// stops at the bounds of the model (e.g. for tabulated models), and at the seams between the arcs it is made of,
+    /// if any. It is meant to place the samples of a finite difference, which should not reach beyond it.
     ///
-    /// @note This is a virtual getter rather than a data member as this class is a virtual base: any data member would
-    /// move it away from the start of the derived objects, which the Python bindings (nanobind) do not support.
+    /// The model is not defined at the instant if the returned interval does not contain it: calculating the state then
+    /// throws.
     ///
-    /// @return The time interval over which the model is defined, or std::nullopt if the model is not bounded in time.
-    virtual std::optional<Interval> getValidityInterval() const;
+    /// @note As this class is a virtual base, it cannot have any data member: that would move it away from the start of
+    /// the derived objects, which the Python bindings (nanobind) do not support.
+    ///
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant, or std::nullopt if no bound applies.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const;
 
     /// @brief Calculate state at a given instant.
     ///

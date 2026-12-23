@@ -206,9 +206,9 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_TargetScan, Getters)
     EXPECT_EQ(targetScan_.getStepSize(), stepSize_);
 }
 
-TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_TargetScan, GetValidityInterval)
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_TargetScan, GetContinuousIntervalAt)
 {
-    EXPECT_EQ(targetScan_.getValidityInterval(), Interval::Closed(startInstant_, endInstant_));
+    EXPECT_EQ(targetScan_.getContinuousIntervalAt(startInstant_), Interval::Closed(startInstant_, endInstant_));
 
     {
         const TargetScan targetScan = TargetScan::FromGroundSpeed(
@@ -216,7 +216,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_TargetScan, GetValidityIn
         );
 
         EXPECT_EQ(
-            targetScan.getValidityInterval(), Interval::Closed(targetScan.getStartInstant(), targetScan.getEndInstant())
+            targetScan.getContinuousIntervalAt(startInstant_),
+            Interval::Closed(targetScan.getStartInstant(), targetScan.getEndInstant())
         );
     }
 }

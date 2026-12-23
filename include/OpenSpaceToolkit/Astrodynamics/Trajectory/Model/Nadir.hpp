@@ -29,9 +29,9 @@ using ostk::astrodynamics::trajectory::State;
 /// @brief Nadir pointing trajectory model to represent the geodetic nadir position of an orbit on the surface of the
 /// celestial body
 ///
-/// The model is defined wherever the orbit is: its validity interval is that of the orbit model. The velocity is
-/// obtained by interpolation over a stencil of nadir positions centered on the requested instant, which is shifted to
-/// lie within the validity interval near its bounds.
+/// The velocity is obtained by interpolation over a stencil of nadir positions centered on the requested instant. Where
+/// it would reach beyond the continuous interval of the orbit model, the stencil is entirely before or after the
+/// instant instead.
 class Nadir : public virtual Model
 {
    public:
@@ -77,10 +77,11 @@ class Nadir : public virtual Model
     /// @return The step size of the nadir model
     const Duration& getStepSize() const;
 
-    /// @brief Get the time interval over which the model is defined: that of its orbit.
+    /// @brief Get the continuous interval around a given instant: that of the orbit model.
     ///
-    /// @return The validity interval of the model, or std::nullopt if the orbit is not bounded in time.
-    virtual std::optional<Interval> getValidityInterval() const override;
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant, or std::nullopt if no bound applies.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
 
     /// @brief Equality operator
     ///

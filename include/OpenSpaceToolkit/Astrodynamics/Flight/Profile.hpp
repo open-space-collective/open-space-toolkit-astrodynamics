@@ -3,7 +3,6 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Flight_Profile__
 #define __OpenSpaceToolkit_Astrodynamics_Flight_Profile__
 
-#include <optional>
 #include <set>
 
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
@@ -66,6 +65,7 @@ using ostk::astrodynamics::flight::profile::Model;
 using ostk::astrodynamics::trajectory::State;
 
 #define DEFAULT_TABULATED_POINTING_TARGET_INTERPOLATION_TYPE Interpolator::Type::BarycentricRational
+#define DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE Duration::Seconds(0.1)
 
 /// @brief Spacecraft flight Profile (6 DOF)
 class Profile
@@ -287,6 +287,26 @@ class Profile
     /// @return Axes
     Axes getAxesAt(const Instant& anInstant) const;
 
+    /// @brief Get the spacecraft angular acceleration at a given instant
+    ///
+    /// @details Derivative of the angular velocity of the states of the profile, with respect to and expressed in the
+    /// same frames (from the attitude frame of the states to the body frame, in the body frame). It is computed by
+    /// finite difference with a step of 0.1 seconds: central difference, or one-sided difference where the samples
+    /// would otherwise reach beyond the continuous interval of the profile model (see
+    /// `Model::getContinuousIntervalAt`).
+    ///
+    /// @code{.cpp}
+    ///              Profile profile = { ... };
+    ///              Instant instant = { ... };
+    ///              Vector3d angularAcceleration = profile.getAngularAccelerationAt(instant);
+    /// @endcode
+    ///
+    /// @param anInstant An instant
+    /// @throw RuntimeError If the continuous interval of the profile model is reduced to the instant, away from any
+    /// other
+    /// @return Angular acceleration [rad/s^2]
+    Vector3d getAngularAccelerationAt(const Instant& anInstant) const;
+
     /// @brief Construct body frame
     ///
     /// @param aFrameName A body frame name
@@ -307,16 +327,12 @@ class Profile
 
     /// @brief Constructs a flight profile with constant inertial pointing
     ///
-    /// The validity interval of the model of the profile is that of the trajectory model.
-    ///
     /// @param aTrajectory A trajectory
     /// @param aQuaternion A pointing in GCRF
     /// @return Flight profile
     static Profile ConstantInertialPointing(const Trajectory& aTrajectory, const Quaternion& aQuaternion);
 
     /// @brief Constructs a flight profile with a constant local orbital frame pointing
-    ///
-    /// The validity interval of the model of the profile is that of the orbit model.
     ///
     /// @param anOrbit An orbit
     /// @param anOrbitalFrameType An orbital frame type
@@ -341,11 +357,12 @@ class Profile
     /// central body (geodetic nadir, ECEF velocity and sliding ground velocity). See AlignAndConstrainGenerator for
     /// details on how the orientation is computed.
     ///
-    /// The angular velocity of the body frame is computed by central difference of the generated orientation. If the
-    /// orbit or target trajectory models have a validity interval (e.g. a tabulated orbit or target trajectory), the
-    /// probes of the difference are kept within their intersection, so that it becomes a forward (resp. backward)
-    /// difference at its start (resp. end). The profile is then only defined over that intersection, which becomes the
-    /// validity interval of its model.
+    /// The angular velocity of the body frame is computed by finite difference of the generated orientation, whose
+    /// error grows as the square of the step size: central difference, or one-sided difference where the samples would
+    /// otherwise reach beyond the continuous interval of the orbit or of the targets (see
+    /// `trajectory::Model::getContinuousIntervalAt`), e.g. at the bounds of a tabulated orbit, target trajectory or
+    /// pointing profile, or at the seams of a composite orbit. The step is shortened if that interval is too short. If
+    /// it is reduced to a single instant, away from any other, the angular velocity is not defined and set to zero.
     ///
     /// @code{.cpp}
     ///              Orbit orbit = { ... };
@@ -368,27 +385,39 @@ class Profile
     /// possible)
     /// @param anAngularClockingOffset An angular offset applied to the clocking target, as a right-handed rotation
     /// about the alignment target
+    /// @param aStepSize The step size of the finite difference used to compute the angular velocity. Defaults to 0.1
+    /// seconds
     /// @return Flight profile
     static Profile AlignedAndConstrainedPointing(
         const trajectory::Orbit& anOrbit,
         const Shared<const PointingTarget>& anAlignmentPointingTargetSPtr,
         const Shared<const PointingTarget>& aClockingPointingTargetSPtr,
-        const Angle& anAngularClockingOffset = Angle::Zero()
+        const Angle& anAngularClockingOffset = Angle::Zero(),
+        const Duration& aStepSize = DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE
     );
 
     /// @brief Construct a flight profile with fully custom pointing
     ///
-    /// The angular velocity of the body frame is computed by central difference of the generated orientation. If the
-    /// orbit model has a validity interval (e.g. a tabulated orbit), the probes of the difference are kept within it,
-    /// so that it becomes a forward (resp. backward) difference at its start (resp. end). The profile is then only
-    /// defined over that interval, which becomes the validity interval of its model, and the orientation generator must
-    /// be defined over it as well.
+    /// The angular velocity of the body frame is computed by finite difference of the generated orientation, whose
+    /// error grows as the square of the step size: central difference, or one-sided difference where the samples would
+    /// otherwise reach beyond the continuous interval of the orbit (see `trajectory::Model::getContinuousIntervalAt`),
+    /// e.g. at the bounds of a tabulated orbit or at the seams of a composite one. The step is shortened if that
+    /// interval is too short. If it is reduced to a single instant, away from any other, the angular velocity is not
+    /// defined and set to zero.
+    ///
+    /// @note The bounds of the orientation generator, if any, are not known: if it throws outside of them, so does the
+    /// profile at the instants that are less than one step away from them (three steps away, where the difference is
+    /// one-sided). Use AlignedAndConstrainedPointing for the bounds of the targets to be taken into account.
     ///
     /// @param anOrbit An orbit
     /// @param anOrientationGenerator An orientation generator
+    /// @param aStepSize The step size of the finite difference used to compute the angular velocity. Defaults to 0.1
+    /// seconds
     /// @return Flight profile
     static Profile CustomPointing(
-        const trajectory::Orbit& anOrbit, const std::function<Quaternion(const State&)>& anOrientationGenerator
+        const trajectory::Orbit& anOrbit,
+        const std::function<Quaternion(const State&)>& anOrientationGenerator,
+        const Duration& aStepSize = DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE
     );
 
     /// @brief Generate a function that returns a quaternion constrained by alignment and clocking vectors for
@@ -470,35 +499,6 @@ class Profile
     static Vector3d ComputeOrbitalMomentumDirectionVector(const State& aState);
 
     static Vector3d ComputeClockingVector(const Vector3d& anAlignmentVector, const Vector3d& aDesiredClockingVector);
-
-    /// @brief Compute the angular velocity of a body frame with respect to its reference frame, expressed in the body
-    /// frame, by finite difference of two orientations of the body frame.
-    ///
-    /// @param aStartOrientation Orientation of the body frame (q_B_REF) at the start of the time step
-    /// @param anEndOrientation Orientation of the body frame (q_B_REF) at the end of the time step
-    /// @param aTimeStep Time step between the two orientations
-    /// @return Angular velocity of the body frame with respect to the reference frame, expressed in the body frame
-    /// [rad/s]
-    static Vector3d ComputeAngularVelocity(
-        const Quaternion& aStartOrientation, const Quaternion& anEndOrientation, const Duration& aTimeStep
-    );
-
-    /// @brief Construct a flight profile with custom target pointing, defined over a given time interval.
-    ///
-    /// The angular velocity of the body frame is computed by central difference of the generated orientation, whose
-    /// probes are kept within the validity interval (if any), so that it becomes a forward (resp. backward) difference
-    /// at its start (resp. end). The validity interval is that of the model of the profile.
-    ///
-    /// @param anOrbit An orbit
-    /// @param anOrientationGenerator An orientation generator
-    /// @param aValidityInterval The time interval over which the orbit and the orientation generator are defined, or
-    /// std::nullopt if they are not bounded in time
-    /// @return Flight profile
-    static Profile CustomPointing(
-        const trajectory::Orbit& anOrbit,
-        const std::function<Quaternion(const State&)>& anOrientationGenerator,
-        const std::optional<Interval>& aValidityInterval
-    );
 };
 
 }  // namespace flight

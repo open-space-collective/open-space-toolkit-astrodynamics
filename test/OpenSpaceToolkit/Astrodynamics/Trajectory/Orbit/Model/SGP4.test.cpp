@@ -1,5 +1,6 @@
 /// Apache License 2.0
 
+#include <optional>
 #include <sstream>
 
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
@@ -580,6 +581,117 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_SGP4, CalculateStat
         EXPECT_LT(
             (states[i].getPosition().getCoordinates() - individualState.getPosition().getCoordinates()).norm(), 1e-6
         );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_SGP4, GetContinuousIntervalAt)
+{
+    TLE nextTle = tle_;
+    nextTle.setEpoch(tle_.getEpoch() + Duration::Days(1.0));
+
+    const Duration resolution = Duration::Nanoseconds(1.0);
+
+    const Instant start = tle_.getEpoch() - Duration::Hours(1.0);
+    const Instant seam = tle_.getEpoch() + Duration::Hours(12.0);
+    const Instant end = nextTle.getEpoch() + Duration::Hours(1.0);
+
+    // A single TLE is used at any instant, even if it is provided with an interval
+    {
+        EXPECT_EQ(sgp4_.getContinuousIntervalAt(tle_.getEpoch()), std::nullopt);
+
+        const SGP4 sgp4(Array<Pair<TLE, Interval>> {{tle_, Interval::Closed(start, seam)}});
+
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(end), std::nullopt);
+        EXPECT_NO_THROW(sgp4.calculateStateAt(end));
+    }
+
+    // Multiple TLEs, without intervals
+    {
+        const SGP4 sgp4(Array<TLE> {tle_, nextTle});
+
+        const Interval interval = sgp4.getContinuousIntervalAt(tle_.getEpoch()).value();
+        const Interval nextInterval = sgp4.getContinuousIntervalAt(nextTle.getEpoch()).value();
+
+        EXPECT_EQ(interval.getEnd(), seam);
+        EXPECT_EQ(nextInterval.getStart(), seam);
+        EXPECT_FALSE(interval.contains(seam) && nextInterval.contains(seam));
+    }
+
+    // Multiple TLEs and intervals, with a gap in between
+    {
+        const Interval interval = Interval::Closed(start, seam);
+        const Interval nextInterval = Interval::Closed(seam + Duration::Hours(1.0), end);
+
+        const SGP4 sgp4(Array<Pair<TLE, Interval>> {{tle_, interval}, {nextTle, nextInterval}});
+
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(start), interval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam), interval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(nextInterval.getStart()), nextInterval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(end), nextInterval);
+
+        // Not defined at the instant: the closest interval is returned, which does not contain the instant
+
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(start - resolution), interval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam + Duration::Minutes(10.0)), interval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam + Duration::Minutes(50.0)), nextInterval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(end + resolution), nextInterval);
+
+        EXPECT_THROW(sgp4.calculateStateAt(seam + Duration::Minutes(10.0)), ostk::core::error::RuntimeError);
+    }
+
+    // Overlapping intervals: the TLE used over the overlap depends on the states calculated before, but is the same
+    // over the continuous interval in any case
+    {
+        const Instant overlapStart = seam - Duration::Hours(1.0);
+        const Instant overlapEnd = seam + Duration::Hours(1.0);
+
+        const SGP4 sgp4(
+            Array<Pair<TLE, Interval>> {
+                {tle_, Interval::Closed(start, overlapEnd)}, {nextTle, Interval::Closed(overlapStart, end)}
+            },
+            Frame::GCRF()
+        );
+
+        for (const Instant& previousInstant : {start, end})
+        {
+            const SGP4 singleSgp4(previousInstant == start ? tle_ : nextTle, Frame::GCRF());
+
+            for (const auto& [instant, expectedInterval] : Array<Pair<Instant, Interval>> {
+                     {start, Interval::HalfOpenRight(start, overlapStart)},
+                     {overlapStart, Interval::Closed(overlapStart, overlapEnd)},
+                     {seam, Interval::Closed(overlapStart, overlapEnd)},
+                     {overlapEnd, Interval::Closed(overlapStart, overlapEnd)},
+                     {end, Interval::HalfOpenLeft(overlapEnd, end)},
+                 })
+            {
+                sgp4.calculateStateAt(previousInstant);
+
+                EXPECT_EQ(sgp4.getContinuousIntervalAt(instant), expectedInterval);
+            }
+
+            sgp4.calculateStateAt(previousInstant);
+
+            for (const Instant& instant : {overlapStart, overlapEnd, seam})
+            {
+                EXPECT_EQ(sgp4.calculateStateAt(instant), singleSgp4.calculateStateAt(instant));
+            }
+        }
+    }
+
+    // Instant shared by two contiguous intervals: that of the TLE that is used
+    {
+        const Interval interval = Interval::Closed(start, seam);
+        const Interval nextInterval = Interval::Closed(seam, end);
+
+        const SGP4 sgp4(Array<Pair<TLE, Interval>> {{tle_, interval}, {nextTle, nextInterval}});
+
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam), interval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam + resolution), Interval::HalfOpenLeft(seam, end));
+
+        sgp4.calculateStateAt(end);
+
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam), nextInterval);
+        EXPECT_EQ(sgp4.getContinuousIntervalAt(seam - resolution), Interval::HalfOpenRight(start, seam));
     }
 }
 

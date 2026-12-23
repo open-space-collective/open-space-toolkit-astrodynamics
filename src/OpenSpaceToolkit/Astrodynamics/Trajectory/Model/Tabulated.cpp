@@ -168,7 +168,7 @@ Interval Tabulated::getInterval() const
     return Interval::Closed(firstState_->getInstant(), lastState_->getInstant());
 }
 
-std::optional<Interval> Tabulated::getValidityInterval() const
+std::optional<Interval> Tabulated::getContinuousIntervalAt([[maybe_unused]] const Instant& anInstant) const
 {
     return this->getInterval();
 }

@@ -95,6 +95,33 @@ class TestSGP4:
         # Single TLE constructor doesn't generate intervals
         assert len(intervals) == 0
 
+    def test_get_continuous_interval_at(
+        self,
+        sgp4: SGP4,
+        tle: TLE,
+        tle2: TLE,
+    ):
+        # A single TLE is used at any instant
+        assert sgp4.get_continuous_interval_at(tle.get_epoch()) is None
+
+        boundary = tle.get_epoch() + Duration.hours(18.0)
+        interval1 = Interval.half_open_right(
+            tle.get_epoch() - Duration.days(1.0), boundary
+        )
+        interval2 = Interval.closed(boundary, tle2.get_epoch() + Duration.days(1.0))
+
+        sgp4_with_intervals = SGP4([(tle, interval1), (tle2, interval2)])
+
+        assert (
+            sgp4_with_intervals.get_continuous_interval_at(interval1.get_start())
+            == interval1
+        )
+        assert sgp4_with_intervals.get_continuous_interval_at(boundary) == interval2
+        assert (
+            sgp4_with_intervals.get_continuous_interval_at(interval2.get_end())
+            == interval2
+        )
+
     def test_calculate_state_at_multi_tle_custom_intervals(
         self,
         tle: TLE,

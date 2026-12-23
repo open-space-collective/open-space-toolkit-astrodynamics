@@ -27,6 +27,7 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -368,6 +369,9 @@ Shared<const Frame> Orbit::getOrbitalFrame(const Orbit::FrameType& aFrameType) c
     using DynamicProvider = ostk::physics::coordinate::frame::provider::Dynamic;
     using ostk::physics::coordinate::Transform;
 
+    using ostk::astrodynamics::utility::ComputeRotationVector;
+    using ostk::astrodynamics::utility::PlaceStencil;
+
     const String frameName = this->generateFrameName(aFrameType);
 
     if (FrameManager::Get().hasFrameWithName(frameName))
@@ -389,15 +393,48 @@ Shared<const Frame> Orbit::getOrbitalFrame(const Orbit::FrameType& aFrameType) c
 
                 const Quaternion q_LOF_GCRF = anAttitudeGenerator(state);  // LOF -> Local Orbital Frame
 
-                Duration delta = Duration::Seconds(0.1);  // TBM This should be a parameter
+                const Duration delta = Duration::Seconds(0.1);  // TBM This should be a parameter
 
-                // Forward difference, unless the probe would lie beyond the end of the validity interval of the orbit
-                // model (if any): backward difference then.
-                const std::optional<Interval> validityInterval = this->getModel().getValidityInterval();
-
-                if (validityInterval.has_value() && ((anInstant + delta) > validityInterval->getEnd()))
+                const auto getContinuousIntervalAt = [this](const Instant& anEvaluationInstant) -> auto
                 {
-                    delta = -delta;
+                    return this->getModel().getContinuousIntervalAt(anEvaluationInstant);
+                };
+
+                const std::optional<Interval> continuousInterval = getContinuousIntervalAt(anInstant);
+
+                // The forward difference below would reach beyond the continuous interval of the orbit model: keep the
+                // samples within it, unless the instant is isolated.
+                if (continuousInterval.has_value() && !continuousInterval->contains(anInstant + delta))
+                {
+                    if (const auto stencil = PlaceStencil(getContinuousIntervalAt, anInstant, delta, 2))
+                    {
+                        const auto attitudeAt = [&](int aStepCount) -> Quaternion
+                        {
+                            return anAttitudeGenerator(
+                                this->getStateAt(stencil->getInstantAt(aStepCount)).inFrame(aReferenceFrame)
+                            );
+                        };
+
+                        const Quaternion q_LOF_GCRF_origin = attitudeAt(0);
+                        const Vector3d firstRotation = ComputeRotationVector(attitudeAt(1), q_LOF_GCRF_origin);
+                        const Vector3d secondRotation = ComputeRotationVector(attitudeAt(2), q_LOF_GCRF_origin);
+
+                        const double step = stencil->step.inSeconds();
+
+                        const Vector3d rate = (4.0 * firstRotation - secondRotation) / (2.0 * step);
+                        const Vector3d acceleration = (secondRotation - 2.0 * firstRotation) / (step * step);
+
+                        // The forward difference is that of the middle of its step. Use the same convention here, for
+                        // the angular velocity not to jump.
+                        return {
+                            anInstant,
+                            -x_GCRF,
+                            -v_GCRF,
+                            q_LOF_GCRF,
+                            rate + acceleration * (delta.inSeconds() / 2.0),
+                            Transform::Type::Passive,
+                        };
+                    }
                 }
 
                 const Quaternion q_LOF_GCRF_next =

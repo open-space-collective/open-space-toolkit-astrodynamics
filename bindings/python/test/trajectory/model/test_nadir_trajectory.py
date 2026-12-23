@@ -111,15 +111,17 @@ class TestNadir:
     ):
         assert nadir.get_step_size() is not None
 
-    def test_get_validity_interval(
+    def test_get_continuous_interval_at(
         self,
         orbit: Orbit,
         nadir: Nadir,
     ):
-        assert nadir.get_validity_interval() is None
-        assert orbit.get_model().get_validity_interval() is None
+        instant: Instant = Instant.date_time(DateTime(2018, 1, 1, 0, 0, 0), Scale.UTC)
 
-    def test_get_validity_interval_from_bounded_orbit(
+        assert nadir.get_continuous_interval_at(instant) is None
+        assert orbit.get_model().get_continuous_interval_at(instant) is None
+
+    def test_get_continuous_interval_at_from_bounded_orbit(
         self,
         orbit: Orbit,
     ):
@@ -139,5 +141,5 @@ class TestNadir:
 
         nadir = Nadir(tabulated_orbit)
 
-        assert nadir.get_validity_interval() == interval
+        assert nadir.get_continuous_interval_at(start) == interval
         assert nadir.calculate_state_at(interval.get_end()) is not None

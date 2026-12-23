@@ -17,6 +17,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
 
     using ostk::physics::coordinate::Frame;
     using ostk::physics::environment::object::Celestial;
+    using ostk::physics::time::Duration;
 
     using ostk::astrodynamics::flight::Profile;
     using ostk::astrodynamics::flight::profile::Model;
@@ -335,6 +336,26 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
         )
 
         .def(
+            "get_angular_acceleration_at",
+            &Profile::getAngularAccelerationAt,
+            R"doc(
+                Get the spacecraft angular acceleration at a given instant.
+
+                This is the derivative of the angular velocity of the states of the profile, with respect to and expressed in the same frames (from the attitude frame of the states to the body frame, in the body frame). It is computed by finite difference with a step of 0.1 seconds: central difference, or one-sided difference where the samples would otherwise reach beyond the continuous interval of the profile model (see `get_continuous_interval_at`).
+
+                Args:
+                    instant (Instant): The instant.
+
+                Returns:
+                    numpy.ndarray: The angular acceleration [rad/s^2].
+
+                Raises:
+                    RuntimeError: If the continuous interval of the profile model is reduced to the instant, away from any other.
+            )doc",
+            arg("instant")
+        )
+
+        .def(
             "construct_body_frame",
             &Profile::constructBodyFrame,
             R"doc(
@@ -357,8 +378,6 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             R"doc(
                 Create a profile with constant inertial pointing.
 
-                The validity interval of the model of the profile is that of the trajectory model.
-
                 Args:
                     trajectory (Trajectory): The trajectory.
                     quaternion (Quaternion): The pointing in GCRF.
@@ -375,8 +394,6 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             &Profile::ConstantLocalOrbitalFramePointing,
             R"doc(
                 Create a profile with a constant local orbital frame pointing.
-
-                The validity interval of the model of the profile is that of the orbit model.
 
                 Args:
                     orbit (Orbit): The orbit.
@@ -402,17 +419,14 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
 
                 The celestial object of the orbit is used for the target types that depend on the rotation or shape of the central body (geodetic nadir, ECEF velocity and sliding ground velocity). See `align_and_constrain_generator` for details on how the orientation is computed.
 
-                The angular velocity of the body frame is computed by central difference of the generated orientation.
-                If the orbit or target trajectory models have a validity interval (e.g. a tabulated orbit or target
-                trajectory), the probes of the difference are kept within their intersection, so that it becomes a
-                forward (resp. backward) difference at its start (resp. end). The profile is then only defined over
-                that intersection, which becomes the validity interval of its model.
+                The angular velocity of the body frame is computed by finite difference of the generated orientation, whose error grows as the square of the step size: central difference, or one-sided difference where the samples would otherwise reach beyond the continuous interval of the orbit or of the targets (see `get_continuous_interval_at` of their models), e.g. at the bounds of a tabulated orbit, target trajectory or pointing profile, or at the seams of a composite orbit. The step is shortened if that interval is too short. If it is reduced to a single instant, away from any other, the angular velocity is not defined and set to zero.
 
                 Args:
                     orbit (Orbit): The orbit.
                     alignment_pointing_target (Profile.PointingTarget): The alignment pointing constraint (primary constraint, met exactly).
                     clocking_pointing_target (Profile.PointingTarget): The clocking pointing constraint (secondary constraint, met as closely as possible).
                     angular_clocking_offset (Angle): The angular offset applied to the clocking target, as a right-handed rotation about the alignment target. Defaults to `Angle.Zero()`.
+                    step_size (Duration): The step size of the finite difference used to compute the angular velocity. Defaults to 0.1 seconds.
 
                 Returns:
                     Profile: The flight profile.
@@ -421,31 +435,32 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile(nanobind::module_& aM
             arg("orbit"),
             arg("alignment_pointing_target"),
             arg("clocking_pointing_target"),
-            arg("angular_clocking_offset").sig("Angle.Zero()") = Angle::Zero()
+            arg("angular_clocking_offset").sig("Angle.Zero()") = Angle::Zero(),
+            arg("step_size").sig("Duration.seconds(0.1)") = DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE
         )
 
         .def_static(
             "custom_pointing",
-            overload_cast<const Orbit&, const std::function<Quaternion(const State&)>&>(&Profile::CustomPointing),
+            &Profile::CustomPointing,
             R"doc(
                 Create a profile with fully custom pointing.
 
-                The angular velocity of the body frame is computed by central difference of the generated orientation.
-                If the orbit model has a validity interval (e.g. a tabulated orbit), the probes of the difference are
-                kept within it, so that it becomes a forward (resp. backward) difference at its start (resp. end). The
-                profile is then only defined over that interval, which becomes the validity interval of its model, and
-                the orientation generator must be defined over it as well.
+                The angular velocity of the body frame is computed by finite difference of the generated orientation, whose error grows as the square of the step size: central difference, or one-sided difference where the samples would otherwise reach beyond the continuous interval of the orbit (see `get_continuous_interval_at` of its model), e.g. at the bounds of a tabulated orbit or at the seams of a composite one. The step is shortened if that interval is too short. If it is reduced to a single instant, away from any other, the angular velocity is not defined and set to zero.
+
+                The bounds of the orientation generator, if any, are not known: if it raises outside of them, so does the profile at the instants that are less than one step away from them (three steps away, where the difference is one-sided). Use `aligned_and_constrained_pointing` for the bounds of the targets to be taken into account.
 
                 Args:
                     orbit (Orbit): The orbit.
                     orientation_generator (callable[Quaternion, State]): The orientation generator. Typically used in conjunction with `align_and_constrain_generator`.
+                    step_size (Duration): The step size of the finite difference used to compute the angular velocity. Defaults to 0.1 seconds.
 
                 Returns:
                     Profile: The custom pointing profile.
 
             )doc",
             arg("orbit"),
-            arg("orientation_generator")
+            arg("orientation_generator"),
+            arg("step_size").sig("Duration.seconds(0.1)") = DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE
         )
 
         .def_static(

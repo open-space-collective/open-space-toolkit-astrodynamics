@@ -1218,6 +1218,132 @@ struct CalculateStateAtTestParams
     bool shouldErrorIfExtrapolationIsNotAllowed;
 };
 
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite, GetContinuousIntervalAt)
+{
+    const auto instantAt = [this](const double& aDuration_min) -> Instant
+    {
+        return referenceInstant_ + Duration::Minutes(aDuration_min);
+    };
+
+    const Duration resolution = Duration::Nanoseconds(1.0);
+
+    // Overlapping arcs: the interval changes each time an arc starts or ends
+    {
+        const Array<Pair<Instant, Interval>> expectedIntervals = {
+            {instantAt(0.0), Interval::HalfOpenRight(instantAt(0.0), instantAt(20.0))},
+            {instantAt(10.0), Interval::HalfOpenRight(instantAt(0.0), instantAt(20.0))},
+            {instantAt(20.0), Interval::HalfOpenRight(instantAt(20.0), instantAt(40.0))},
+            {instantAt(50.0), Interval::Closed(instantAt(40.0), instantAt(60.0))},
+            {instantAt(60.0), Interval::Closed(instantAt(40.0), instantAt(60.0))},
+            {instantAt(70.0), Interval::HalfOpenLeft(instantAt(60.0), instantAt(80.0))},
+            {instantAt(100.0), Interval::HalfOpenLeft(instantAt(80.0), instantAt(100.0))},
+            {instantAt(110.0), Interval::Open(instantAt(100.0), instantAt(120.0))},
+            {instantAt(120.0), Interval::Closed(instantAt(120.0), instantAt(180.0))},
+            {instantAt(180.0), Interval::Closed(instantAt(120.0), instantAt(180.0))},
+        };
+
+        for (const auto& [instant, expectedInterval] : expectedIntervals)
+        {
+            EXPECT_EQ(composite_.getContinuousIntervalAt(instant), expectedInterval) << instant.toString();
+        }
+
+        // Extrapolation before the first arc, and after the last one
+
+        const Interval intervalBefore = composite_.getContinuousIntervalAt(instantAt(-10.0)).value();
+
+        EXPECT_EQ(intervalBefore.getEnd(), instantAt(0.0));
+        EXPECT_FALSE(intervalBefore.contains(instantAt(0.0)));
+        EXPECT_TRUE(intervalBefore.contains(instantAt(-10.0) - Duration::Days(365.0)));
+
+        const Interval intervalAfter = composite_.getContinuousIntervalAt(instantAt(190.0)).value();
+
+        EXPECT_EQ(intervalAfter.getStart(), instantAt(180.0));
+        EXPECT_FALSE(intervalAfter.contains(instantAt(180.0)));
+        EXPECT_TRUE(intervalAfter.contains(instantAt(190.0) + Duration::Days(365.0)));
+    }
+
+    const auto generateComposite = [&](const Interval& aFirstInterval,
+                                       const Interval& aSecondInterval,
+                                       const bool& allowExtrapolation) -> Composite
+    {
+        return {{{model0_, aFirstInterval}, {model1_, aSecondInterval}}, coordinateSubsets_, allowExtrapolation};
+    };
+
+    const Instant start = instantAt(0.0);
+    const Instant seam = instantAt(10.0);
+    const Instant end = instantAt(20.0);
+
+    // Contiguous arcs, regardless of whether extrapolation is allowed
+    for (const bool& allowExtrapolation : {false, true})
+    {
+        // The seam belongs to the second arc
+        {
+            const Composite composite = generateComposite(
+                Interval::HalfOpenRight(start, seam), Interval::Closed(seam, end), allowExtrapolation
+            );
+
+            EXPECT_EQ(composite.getContinuousIntervalAt(start), Interval::HalfOpenRight(start, seam));
+            EXPECT_EQ(composite.getContinuousIntervalAt(seam - resolution), Interval::HalfOpenRight(start, seam));
+            EXPECT_EQ(composite.getContinuousIntervalAt(seam), Interval::Closed(seam, end));
+            EXPECT_EQ(composite.getContinuousIntervalAt(end), Interval::Closed(seam, end));
+        }
+
+        // The seam belongs to both arcs: their states are averaged at this instant only
+        {
+            const Composite composite =
+                generateComposite(Interval::Closed(start, seam), Interval::Closed(seam, end), allowExtrapolation);
+
+            EXPECT_EQ(composite.getContinuousIntervalAt(seam - resolution), Interval::HalfOpenRight(start, seam));
+            EXPECT_EQ(composite.getContinuousIntervalAt(seam), Interval::Closed(seam, seam));
+            EXPECT_EQ(composite.getContinuousIntervalAt(seam + resolution), Interval::HalfOpenLeft(seam, end));
+        }
+    }
+
+    // The seam belongs to neither of the arcs
+    {
+        const Composite composite =
+            generateComposite(Interval::HalfOpenRight(start, seam), Interval::HalfOpenLeft(seam, end), true);
+
+        EXPECT_EQ(composite.getContinuousIntervalAt(seam - resolution), Interval::HalfOpenRight(start, seam));
+        EXPECT_EQ(composite.getContinuousIntervalAt(seam), Interval::Closed(seam, seam));
+        EXPECT_EQ(composite.getContinuousIntervalAt(seam + resolution), Interval::HalfOpenLeft(seam, end));
+    }
+
+    // Not defined at the instant: the interval of the closest arc is returned, which does not contain the instant
+    {
+        const Composite composite = generateComposite(
+            Interval::Closed(start, seam), Interval::Closed(end, end + Duration::Minutes(10.0)), false
+        );
+
+        for (const Instant& instant : {start - resolution, instantAt(11.0), instantAt(19.0), instantAt(31.0)})
+        {
+            const Interval interval = composite.getContinuousIntervalAt(instant).value();
+
+            EXPECT_FALSE(interval.contains(instant));
+            EXPECT_THROW(composite.calculateStateAt(instant), ostk::core::error::RuntimeError);
+        }
+
+        EXPECT_EQ(composite.getContinuousIntervalAt(instantAt(11.0)), Interval::Closed(start, seam));
+        EXPECT_EQ(composite.getContinuousIntervalAt(instantAt(19.0)), Interval::Closed(end, instantAt(30.0)));
+    }
+
+    // The bounds of the arc models themselves apply too
+    {
+        const Shared<const Model> nestedCompositeSPtr = std::make_shared<Composite>(
+            generateComposite(Interval::HalfOpenRight(start, seam), Interval::Closed(seam, end), false)
+        );
+
+        const Composite composite = {
+            {{nestedCompositeSPtr, Interval::Closed(instantAt(5.0), instantAt(15.0))}}, coordinateSubsets_, false
+        };
+
+        EXPECT_EQ(
+            composite.getContinuousIntervalAt(instantAt(6.0)), Interval::HalfOpenRight(instantAt(5.0), instantAt(10.0))
+        );
+        EXPECT_EQ(composite.getContinuousIntervalAt(seam), Interval::Closed(instantAt(10.0), instantAt(15.0)));
+    }
+}
+
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite_CalculateStateAt_Parameterized
     : public OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Composite,
       public ::testing::WithParamInterface<CalculateStateAtTestParams>

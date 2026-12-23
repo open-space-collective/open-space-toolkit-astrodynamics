@@ -93,18 +93,22 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model(nanobind::modul
         )
 
         .def(
-            "get_validity_interval",
-            &Model::getValidityInterval,
+            "get_continuous_interval_at",
+            &Model::getContinuousIntervalAt,
             R"doc(
-                Get the time interval over which the model is defined.
+                Get the continuous interval around a given instant.
 
-                Models that can only be evaluated over a bounded time interval (e.g. tabulated models) provide it,
-                and raise when evaluated outside of it. Other models can be evaluated at any instant.
+                This is the time interval around the instant over which the state varies continuously with time: it stops at the bounds of the model (e.g. for tabulated models), and at the seams between the arcs it is made of, if any. It is meant to place the samples of a finite difference, which should not reach beyond it.
+
+                The model is not defined at the instant if the returned interval does not contain it: calculating the state then raises.
+
+                Args:
+                    instant (Instant): The instant.
 
                 Returns:
-                    Interval | None: The time interval over which the model is defined, or None if it is not bounded
-                    in time.
-            )doc"
+                    Interval | None: The continuous interval around the instant, or None if no bound applies.
+            )doc",
+            arg("instant")
         )
 
         .def(

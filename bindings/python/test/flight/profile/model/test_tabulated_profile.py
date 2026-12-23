@@ -132,14 +132,18 @@ class TestTabulatedProfile:
 
         assert interval is not None
 
-    def test_get_validity_interval(
+    def test_get_continuous_interval_at(
         self,
         tabulated_model: TabulatedModel,
     ):
-        validity_interval = tabulated_model.get_validity_interval()
+        interval = tabulated_model.get_interval()
 
-        assert isinstance(validity_interval, Interval)
-        assert validity_interval == tabulated_model.get_interval()
+        continuous_interval = tabulated_model.get_continuous_interval_at(
+            interval.get_center()
+        )
+
+        assert isinstance(continuous_interval, Interval)
+        assert continuous_interval == interval
 
     def test_get_interpolation_type(
         self,

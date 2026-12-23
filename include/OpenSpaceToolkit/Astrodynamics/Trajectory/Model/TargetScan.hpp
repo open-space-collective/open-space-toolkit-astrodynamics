@@ -108,10 +108,11 @@ class TargetScan : public virtual Model
     /// @return The ending instant of the target scan
     const Instant& getEndInstant() const;
 
-    /// @brief Get the time interval over which the model is defined: from the starting to the ending instant.
+    /// @brief Get the continuous interval around a given instant: from the starting to the ending instant.
     ///
-    /// @return The validity interval of the model.
-    virtual std::optional<Interval> getValidityInterval() const override;
+    /// @param anInstant An instant.
+    /// @return The interval of the target scan. The model is not defined at the instant if it does not contain it.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
 
     /// @brief Get the celestial object of the target scan
     ///

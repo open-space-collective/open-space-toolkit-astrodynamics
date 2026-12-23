@@ -12,9 +12,12 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Static.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianVelocity.hpp>
 
 #include <Global.test.hpp>
 
@@ -42,9 +45,12 @@ using EarthGravitationalModel = ostk::physics::environment::gravitational::Earth
 using ostk::astrodynamics::trajectory::model::Nadir;
 using ostk::astrodynamics::trajectory::model::Static;
 using ostk::astrodynamics::trajectory::Orbit;
+using ostk::astrodynamics::trajectory::orbit::model::Composite;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::State;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianPosition;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianVelocity;
 using TabulatedOrbitModel = ostk::astrodynamics::trajectory::orbit::model::Tabulated;
 
 class OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir : public ::testing::Test
@@ -96,25 +102,25 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, Constructor)
     EXPECT_NO_THROW(Nadir nadirModel(orbit_, stepSize_));
 }
 
-TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, GetValidityInterval)
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, GetContinuousIntervalAt)
 {
     // Neither the nadir model nor the Kepler orbit model it is built on are bounded in time
     {
-        EXPECT_EQ(Nadir(orbit_).getValidityInterval(), std::nullopt);
-        EXPECT_EQ(orbit_.getModel().getValidityInterval(), std::nullopt);
+        EXPECT_EQ(Nadir(orbit_).getContinuousIntervalAt(epoch_), std::nullopt);
+        EXPECT_EQ(orbit_.getModel().getContinuousIntervalAt(epoch_), std::nullopt);
     }
 
     // The nadir model is defined wherever its orbit is
     {
         const Nadir nadirModel(tabulatedOrbit_);
 
-        EXPECT_EQ(nadirModel.getValidityInterval(), tabulatedInterval_);
+        EXPECT_EQ(nadirModel.getContinuousIntervalAt(epoch_), tabulatedInterval_);
 
         const Nadir copiedNadirModel = nadirModel;
         const std::unique_ptr<const Nadir> clonedNadirModelUPtr(nadirModel.clone());
 
-        EXPECT_EQ(copiedNadirModel.getValidityInterval(), tabulatedInterval_);
-        EXPECT_EQ(clonedNadirModelUPtr->getValidityInterval(), tabulatedInterval_);
+        EXPECT_EQ(copiedNadirModel.getContinuousIntervalAt(epoch_), tabulatedInterval_);
+        EXPECT_EQ(clonedNadirModelUPtr->getContinuousIntervalAt(epoch_), tabulatedInterval_);
     }
 }
 
@@ -141,8 +147,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, CalculateStateAt)
         EXPECT_VECTORS_ALMOST_EQUAL(coordinates, expectedCoordinates, 1e-5);
     }
 
-    // Bounded orbit: defined up to the bounds of the orbit, where the stencil of the velocity interpolation is shifted
-    // to lie within it (the orbit is densely tabulated, for its interpolation error not to mask that of the stencil)
+    // Bounded orbit: defined up to the bounds of the orbit, where the stencil of the velocity interpolation is
+    // one-sided (the orbit is densely tabulated, for its interpolation error not to mask that of the stencil)
     {
         const Nadir nadirModel(orbit_);
         const Nadir tabulatedNadirModel(tabulatedOrbit_);
@@ -177,6 +183,37 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Nadir, CalculateStateAt)
             tabulatedNadirModel.calculateStateAt(tabulatedInterval_.getEnd() + Duration::Seconds(1.0)),
             ostk::core::error::RuntimeError
         );
+    }
+
+    // Composite orbit whose semi-major axis changes by 100 km at a seam: the velocity on each side is that of the arc
+    {
+        const Instant seam = epoch_ + Duration::Minutes(5.0);
+
+        const Nadir compositeNadirModel(Orbit(
+            Composite(
+                {
+                    {Shared<const Kepler>(orbit_.getModel().as<Kepler>().clone()), Interval::HalfOpenRight(epoch_, seam)
+                    },
+                    {Shared<const Kepler>(differentOrbit_.getModel().as<Kepler>().clone()),
+                     Interval::Closed(seam, seam + Duration::Minutes(5.0))},
+                },
+                {CartesianPosition::Default(), CartesianVelocity::Default()},
+                false
+            ),
+            orbit_.getCelestialObject()
+        ));
+
+        for (const Instant& instant : {seam - Duration::Milliseconds(5.0), seam, seam + Duration::Milliseconds(5.0)})
+        {
+            const Nadir nadirModel(instant < seam ? orbit_ : differentOrbit_);
+
+            // Measured maximum error: 1.9e-6 m/s
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                compositeNadirModel.calculateStateAt(instant).getCoordinates(),
+                nadirModel.calculateStateAt(instant).getCoordinates(),
+                5e-6
+            );
+        }
     }
 }
 

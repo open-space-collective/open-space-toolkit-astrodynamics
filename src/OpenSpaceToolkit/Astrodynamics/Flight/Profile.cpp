@@ -14,6 +14,7 @@
 
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile/Model/Transform.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -34,11 +35,203 @@ using ostk::physics::coordinate::Velocity;
 using DynamicProvider = ostk::physics::coordinate::frame::provider::Dynamic;
 
 using TransformModel = ostk::astrodynamics::flight::profile::model::Transform;
+using ostk::astrodynamics::utility::ComputeRotationVector;
+using ostk::astrodynamics::utility::ContinuousIntervalProvider;
+using ostk::astrodynamics::utility::IntersectContinuousIntervals;
+using ostk::astrodynamics::utility::PlaceStencil;
+using ostk::astrodynamics::utility::Stencil;
+using ostk::astrodynamics::utility::UnboundedExtent;
 
 static const Shared<const Frame> DEFAULT_PROFILE_FRAME = Frame::GCRF();
 
-/// Time step used to compute the angular velocity of custom pointing profiles by finite difference of the orientation.
-static const Duration ANGULAR_VELOCITY_FINITE_DIFFERENCE_STEP = Duration::Seconds(0.1);
+namespace
+{
+
+/// @brief Get the function returning the continuous interval of a pointing target around an instant.
+///
+/// @param aPointingTargetSPtr A pointing target
+/// @return The continuous interval provider, or nullptr if no bound is known for the target
+ContinuousIntervalProvider GenerateContinuousIntervalProvider(
+    const Shared<const Profile::PointingTarget>& aPointingTargetSPtr
+)
+{
+    switch (aPointingTargetSPtr->type)
+    {
+        case Profile::PointingTarget::Type::TrajectoryPosition:
+        case Profile::PointingTarget::Type::TrajectoryVelocity:
+        case Profile::PointingTarget::Type::TrajectorySlidingGroundVelocity:
+        {
+            return [targetSPtr = std::static_pointer_cast<const Profile::TrajectoryPointingTarget>(aPointingTargetSPtr
+                    )](const Instant& anInstant) -> std::optional<Interval>
+            {
+                return targetSPtr->trajectory.getModel().getContinuousIntervalAt(anInstant);
+            };
+        }
+
+        case Profile::PointingTarget::Type::Tabulated:
+        {
+            const Array<Pair<Instant, Vector3d>>& pointingProfile =
+                std::static_pointer_cast<const Profile::TabulatedPointingTarget>(aPointingTargetSPtr)
+                    ->pointingProfileInECI;
+
+            const auto [firstIt, lastIt] = std::minmax_element(
+                pointingProfile.begin(),
+                pointingProfile.end(),
+                [](const auto& aFirstPair, const auto& aSecondPair) -> bool
+                {
+                    return aFirstPair.first < aSecondPair.first;
+                }
+            );
+
+            // The profile can also be extrapolated, but its derivative may change at its bounds
+            return [start = firstIt->first, end = lastIt->first](const Instant& anInstant) -> std::optional<Interval>
+            {
+                if (anInstant < start)
+                {
+                    return Interval::HalfOpenRight(anInstant - UnboundedExtent, start);
+                }
+
+                if (anInstant > end)
+                {
+                    return Interval::HalfOpenLeft(end, anInstant + UnboundedExtent);
+                }
+
+                return Interval::Closed(start, end);
+            };
+        }
+
+        default:
+            return nullptr;
+    }
+}
+
+/// @brief Construct a flight profile with custom pointing, from the continuous intervals of its targets.
+///
+/// @param anOrbit An orbit
+/// @param anOrientationGenerator An orientation generator
+/// @param aContinuousIntervalProviderArray The continuous interval providers of the targets used by the generator
+/// @param aStepSize The step size of the finite difference used to compute the angular velocity
+/// @return Flight profile
+Profile GenerateCustomPointingProfile(
+    const trajectory::Orbit& anOrbit,
+    const std::function<Quaternion(const State&)>& anOrientationGenerator,
+    const Array<ContinuousIntervalProvider>& aContinuousIntervalProviderArray,
+    const Duration& aStepSize
+)
+{
+    if (!aStepSize.isStrictlyPositive())
+    {
+        throw ostk::core::error::RuntimeError("Step size must be positive.");
+    }
+
+    // The orientation is continuous where the orbit and the targets all are.
+    const auto calculateContinuousIntervalAt = [aContinuousIntervalProviderArray](
+                                                   const trajectory::Orbit& aProfileOrbit, const Instant& anInstant
+                                               ) -> std::optional<Interval>
+    {
+        std::optional<Interval> continuousInterval = aProfileOrbit.getModel().getContinuousIntervalAt(anInstant);
+
+        for (const ContinuousIntervalProvider& targetContinuousIntervalProvider : aContinuousIntervalProviderArray)
+        {
+            continuousInterval = IntersectContinuousIntervals(
+                anInstant, continuousInterval, targetContinuousIntervalProvider(anInstant)
+            );
+        }
+
+        return continuousInterval;
+    };
+
+    // Copy the orbit and orientation generator to avoid dangling references.
+    const auto dynamicProviderGenerator = [anOrbit, anOrientationGenerator, calculateContinuousIntervalAt, aStepSize](
+                                              const Instant& anInstant
+                                          ) -> Transform
+    {
+        const std::optional<Stencil> stencil = PlaceStencil(
+            [&anOrbit, &calculateContinuousIntervalAt](const Instant& anEvaluationInstant) -> std::optional<Interval>
+            {
+                return calculateContinuousIntervalAt(anOrbit, anEvaluationInstant);
+            },
+            anInstant,
+            aStepSize,
+            3
+        );
+
+        // Calculate all states at once: this is much faster for numerically propagated orbits, which require sorted
+        // instants.
+
+        Array<Instant> instants = {anInstant};
+
+        if (stencil.has_value())
+        {
+            const Array<int> stepCounts = stencil->isCentral ? Array<int> {-1, 0, 1} : Array<int> {0, 1, 2, 3};
+
+            for (const int stepCount : stepCounts)
+            {
+                instants.add(stencil->getInstantAt(stepCount));
+            }
+
+            std::sort(instants.begin(), instants.end());
+            instants.erase(std::unique(instants.begin(), instants.end()), instants.end());
+        }
+
+        const Array<State> states = anOrbit.getStatesAt(instants);
+
+        const auto stateAt = [&instants, &states](const Instant& anEvaluationInstant) -> State
+        {
+            const auto instantIt = std::lower_bound(instants.begin(), instants.end(), anEvaluationInstant);
+
+            return states[std::distance(instants.begin(), instantIt)].inFrame(DEFAULT_PROFILE_FRAME);
+        };
+
+        const State state = stateAt(anInstant);
+        const Quaternion q_B_GCRF = anOrientationGenerator(state);
+
+        // If the instant is isolated, its angular velocity is not defined: leave it to zero.
+        Vector3d w_B_GCRF_in_B = Vector3d::Zero();
+
+        if (stencil.has_value())
+        {
+            const Quaternion q_B_GCRF_origin =
+                (stencil->origin == anInstant) ? q_B_GCRF : anOrientationGenerator(stateAt(stencil->origin));
+
+            // Rotation of the body frame since the origin of the stencil, expressed in the body frame. Its derivative
+            // at the origin is the angular velocity.
+            const auto rotationAt = [&](int aStepCount) -> Vector3d
+            {
+                return ComputeRotationVector(
+                    anOrientationGenerator(stateAt(stencil->getInstantAt(aStepCount))), q_B_GCRF_origin
+                );
+            };
+
+            const double step = stencil->step.inSeconds();
+
+            w_B_GCRF_in_B =
+                stencil->isCentral
+                    ? Vector3d((rotationAt(1) - rotationAt(-1)) / (2.0 * step))
+                    : Vector3d((18.0 * rotationAt(1) - 9.0 * rotationAt(2) + 2.0 * rotationAt(3)) / (6.0 * step));
+        }
+
+        return Transform::Active(
+            anInstant,
+            -state.getPosition().getCoordinates(),
+            -state.getVelocity().getCoordinates(),
+            q_B_GCRF,
+            w_B_GCRF_in_B
+        );
+    };
+
+    const auto continuousIntervalProvider = [anOrbit, calculateContinuousIntervalAt](const Instant& anInstant
+                                            ) -> std::optional<Interval>
+    {
+        return calculateContinuousIntervalAt(anOrbit, anInstant);
+    };
+
+    return Profile(
+        TransformModel(DynamicProvider(dynamicProviderGenerator), DEFAULT_PROFILE_FRAME, continuousIntervalProvider)
+    );
+}
+
+}  // namespace
 
 Profile::PointingTarget::PointingTarget(const Type& aType, const Vector3d& aDirectionInBodyFrame)
     : type(aType),
@@ -186,6 +379,51 @@ Axes Profile::getAxesAt(const Instant& anInstant) const
     return modelUPtr_->getAxesAt(anInstant);
 }
 
+Vector3d Profile::getAngularAccelerationAt(const Instant& anInstant) const
+{
+    const std::optional<Stencil> stencil = PlaceStencil(
+        [this](const Instant& anEvaluationInstant) -> std::optional<Interval>
+        {
+            return this->modelUPtr_->getContinuousIntervalAt(anEvaluationInstant);
+        },
+        anInstant,
+        DEFAULT_PROFILE_ANGULAR_RATE_STEP_SIZE,
+        2
+    );
+
+    if (!stencil.has_value())
+    {
+        this->getStateAt(anInstant);  // Throws if the profile is not defined at the instant
+
+        throw ostk::core::error::RuntimeError(
+            "Angular acceleration is not defined at [{}]: the profile is not continuous around it.",
+            anInstant.toString()
+        );
+    }
+
+    const auto angularVelocityAt = [this, &stencil](int aStepCount) -> Vector3d
+    {
+        return this->getStateAt(stencil->getInstantAt(aStepCount)).getAngularVelocity();
+    };
+
+    const double step = stencil->step.inSeconds();
+
+    // Start from the sample that is the furthest away. If the instant is shared by two arcs, the one that is used may
+    // depend on the previous evaluation (see SGP4): it is then the one that the samples belong to.
+    const Vector3d furthestAngularVelocity = angularVelocityAt(stencil->isCentral ? -1 : 2);
+    const Vector3d nextAngularVelocity = angularVelocityAt(1);
+
+    // The transport term cancels out: the derivative of the components of the angular velocity in the body frame is the
+    // angular acceleration expressed in the body frame.
+
+    if (stencil->isCentral)
+    {
+        return (nextAngularVelocity - furthestAngularVelocity) / (2.0 * step);
+    }
+
+    return (4.0 * nextAngularVelocity - furthestAngularVelocity - 3.0 * angularVelocityAt(0)) / (2.0 * step);
+}
+
 Shared<const Frame> Profile::constructBodyFrame(const String& aFrameName, const bool& overwrite) const
 {
     if (Manager::Get().hasFrameWithName(aFrameName))
@@ -228,7 +466,8 @@ Profile Profile::AlignedAndConstrainedPointing(
     const trajectory::Orbit& anOrbit,
     const Shared<const PointingTarget>& anAlignmentPointingTargetSPtr,
     const Shared<const PointingTarget>& aClockingPointingTargetSPtr,
-    const Angle& anAngularClockingOffset
+    const Angle& anAngularClockingOffset,
+    const Duration& aStepSize
 )
 {
     const auto orientationGenerator = Profile::AlignAndConstrainGenerator(
@@ -238,47 +477,31 @@ Profile Profile::AlignedAndConstrainedPointing(
         anAngularClockingOffset
     );
 
-    // The orientation is only defined where the orbit and the trajectories of the targets are all defined.
-    std::optional<Interval> validityInterval = anOrbit.getModel().getValidityInterval();
+    Array<ContinuousIntervalProvider> continuousIntervalProviders = Array<ContinuousIntervalProvider>::Empty();
 
     for (const auto& pointingTargetSPtr : {anAlignmentPointingTargetSPtr, aClockingPointingTargetSPtr})
     {
-        if ((pointingTargetSPtr->type != PointingTarget::Type::TrajectoryPosition) &&
-            (pointingTargetSPtr->type != PointingTarget::Type::TrajectoryVelocity) &&
-            (pointingTargetSPtr->type != PointingTarget::Type::TrajectorySlidingGroundVelocity))
+        const ContinuousIntervalProvider continuousIntervalProvider =
+            GenerateContinuousIntervalProvider(pointingTargetSPtr);
+
+        if (continuousIntervalProvider != nullptr)
         {
-            continue;
-        }
-
-        const std::optional<Interval> targetValidityInterval =
-            std::static_pointer_cast<const TrajectoryPointingTarget>(pointingTargetSPtr)
-                ->trajectory.getModel()
-                .getValidityInterval();
-
-        if (!targetValidityInterval.has_value())
-        {
-            continue;
-        }
-
-        validityInterval = validityInterval.has_value() ? validityInterval->getIntersectionWith(*targetValidityInterval)
-                                                        : *targetValidityInterval;
-
-        if (!validityInterval.has_value())
-        {
-            throw ostk::core::error::RuntimeError(
-                "The orbit and the target trajectories are not defined over a common time interval."
-            );
+            continuousIntervalProviders.add(continuousIntervalProvider);
         }
     }
 
-    return Profile::CustomPointing(anOrbit, orientationGenerator, validityInterval);
+    return GenerateCustomPointingProfile(anOrbit, orientationGenerator, continuousIntervalProviders, aStepSize);
 }
 
 Profile Profile::CustomPointing(
-    const trajectory::Orbit& anOrbit, const std::function<Quaternion(const State&)>& anOrientationGenerator
+    const trajectory::Orbit& anOrbit,
+    const std::function<Quaternion(const State&)>& anOrientationGenerator,
+    const Duration& aStepSize
 )
 {
-    return Profile::CustomPointing(anOrbit, anOrientationGenerator, anOrbit.getModel().getValidityInterval());
+    return GenerateCustomPointingProfile(
+        anOrbit, anOrientationGenerator, Array<ContinuousIntervalProvider>::Empty(), aStepSize
+    );
 }
 
 std::function<Quaternion(const State&)> Profile::AlignAndConstrainGenerator(
@@ -553,94 +776,6 @@ Vector3d Profile::ComputeOrbitalMomentumDirectionVector(const State& aState)
 Vector3d Profile::ComputeClockingVector(const Vector3d& anAlignmentVector, const Vector3d& aDesiredClockingVector)
 {
     return (anAlignmentVector.cross(aDesiredClockingVector)).cross(anAlignmentVector).normalized();
-}
-
-Vector3d Profile::ComputeAngularVelocity(
-    const Quaternion& aStartOrientation, const Quaternion& anEndOrientation, const Duration& aTimeStep
-)
-{
-    if (aTimeStep.isZero())
-    {
-        throw ostk::core::error::runtime::Wrong("Time step");
-    }
-
-    // Rotation from the body frame at the start of the time step (B1) to the body frame at its end (B2), i.e.
-    // q_B2_B1 = q_B2_REF * q_REF_B1. Rectified so that the rotation angle lies in [0, π].
-    const Quaternion q_B2_B1 = (anEndOrientation * aStartOrientation.toConjugate()).toNormalized().toRectify();
-
-    const Vector3d vectorPart = q_B2_B1.getVectorPart();
-    const double vectorPartNorm = vectorPart.norm();
-
-    if (vectorPartNorm == 0.0)
-    {
-        return Vector3d::Zero();
-    }
-
-    // Rotation angle from atan2 rather than acos, as the latter is ill-conditioned for the small angles at play here.
-    const double rotationAngle_rad = 2.0 * std::atan2(vectorPartNorm, q_B2_B1.getScalarPart());
-
-    // The rotation vector is expressed in the body frame, hence so is the angular velocity.
-    return vectorPart * (rotationAngle_rad / vectorPartNorm / aTimeStep.inSeconds());
-}
-
-Profile Profile::CustomPointing(
-    const trajectory::Orbit& anOrbit,
-    const std::function<Quaternion(const State&)>& anOrientationGenerator,
-    const std::optional<Interval>& aValidityInterval
-)
-{
-    // Copy the orbit and orientation generator to avoid dangling references.
-    auto dynamicProviderGenerator = [anOrbit, anOrientationGenerator, aValidityInterval](const Instant& anInstant
-                                    ) -> Transform
-    {
-        if (aValidityInterval.has_value() && !aValidityInterval->contains(anInstant))
-        {
-            throw ostk::core::error::RuntimeError(
-                "Provided instant [{}] is outside of the validity interval [{}] of the profile.",
-                anInstant.toString(),
-                aValidityInterval->toString()
-            );
-        }
-
-        const State state = anOrbit.getStateAt(anInstant).inFrame(DEFAULT_PROFILE_FRAME);
-        const Quaternion q_B_GCRF = anOrientationGenerator(state);
-
-        const auto orientationAt = [&](const Instant& anEvaluationInstant) -> Quaternion
-        {
-            if (anEvaluationInstant == anInstant)
-            {
-                return q_B_GCRF;
-            }
-
-            return anOrientationGenerator(anOrbit.getStateAt(anEvaluationInstant).inFrame(DEFAULT_PROFILE_FRAME));
-        };
-
-        // Central difference, whose probes are kept within the validity interval (if any): the difference becomes
-        // forward (resp. backward) within one step of the start (resp. end) of the interval.
-        const Duration& step = ANGULAR_VELOCITY_FINITE_DIFFERENCE_STEP;
-
-        Instant previousInstant = anInstant - step;
-        Instant nextInstant = anInstant + step;
-
-        if (aValidityInterval.has_value())
-        {
-            previousInstant = std::max(previousInstant, aValidityInterval->getStart());
-            nextInstant = std::min(nextInstant, aValidityInterval->getEnd());
-        }
-
-        const Vector3d w_B_GCRF_in_B = Profile::ComputeAngularVelocity(
-            orientationAt(previousInstant), orientationAt(nextInstant), nextInstant - previousInstant
-        );
-
-        const Position position = state.getPosition();
-        const Velocity velocity = state.getVelocity();
-
-        return Transform::Active(
-            anInstant, -position.getCoordinates(), -velocity.getCoordinates(), q_B_GCRF, w_B_GCRF_in_B
-        );
-    };
-
-    return Profile(TransformModel(DynamicProvider(dynamicProviderGenerator), DEFAULT_PROFILE_FRAME, aValidityInterval));
 }
 
 }  // namespace flight

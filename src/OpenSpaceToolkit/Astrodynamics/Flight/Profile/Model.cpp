@@ -30,7 +30,7 @@ std::ostream& operator<<(std::ostream& anOutputStream, const Model& aModel)
     return anOutputStream;
 }
 
-std::optional<Interval> Model::getValidityInterval() const
+std::optional<Interval> Model::getContinuousIntervalAt([[maybe_unused]] const Instant& anInstant) const
 {
     return std::nullopt;
 }

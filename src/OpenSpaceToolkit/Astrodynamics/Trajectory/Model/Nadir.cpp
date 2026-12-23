@@ -9,6 +9,7 @@
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -27,6 +28,8 @@ using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::object::MatrixXd;
 using ostk::mathematics::object::Vector3d;
 using ostk::mathematics::object::VectorXd;
+
+using ostk::astrodynamics::utility::Stencil;
 
 Nadir::Nadir(const Orbit& anOrbit, const Duration& aStepSize)
     : Model(),
@@ -67,9 +70,9 @@ const Duration& Nadir::getStepSize() const
     return stepSize_;
 }
 
-std::optional<Interval> Nadir::getValidityInterval() const
+std::optional<Interval> Nadir::getContinuousIntervalAt(const Instant& anInstant) const
 {
-    return orbit_.getModel().getValidityInterval();
+    return orbit_.getModel().getContinuousIntervalAt(anInstant);
 }
 
 State Nadir::calculateStateAt(const Instant& anInstant) const
@@ -91,45 +94,42 @@ State Nadir::calculateStateAt(const Instant& anInstant) const
 
     const Position position = calculateNadirPositionAt(anInstant);
 
-    // interpolate the velocity using polynomial interpolation, over a stencil centered on the instant, unless it would
-    // reach beyond the validity interval of the orbit (if any): it is then shifted to lie within it.
+    // Interpolate the velocity using polynomial interpolation, over a stencil that spans two steps on both sides of the
+    // instant. If it does not fit in the continuous interval of the orbit, it spans four steps on the same side
+    // instead. The stencil of an isolated instant is left as is, for the orbit model to throw.
 
-    Duration stencilShift = Duration::Zero();
+    const Stencil stencil = utility::PlaceStencil(
+                                [this](const Instant& anEvaluationInstant) -> std::optional<Interval>
+                                {
+                                    return this->getContinuousIntervalAt(anEvaluationInstant);
+                                },
+                                anInstant,
+                                stepSize_ * 2.0,
+                                2
+    )
+                                .value_or(Stencil {anInstant, stepSize_ * 2.0, true});
 
-    const std::optional<Interval> validityInterval = this->getValidityInterval();
+    const Duration step = stencil.step / 2.0;
+    const int firstStepCount = stencil.isCentral ? -2 : 0;
 
-    if (validityInterval.has_value())
+    // The interpolators require increasing times
+    const bool isReversed = !step.isPositive();
+
+    const Size nodeCount = 5;
+
+    VectorXd times(nodeCount);
+    MatrixXd positionCoordinates(3, nodeCount);
+
+    for (Size i = 0; i < nodeCount; ++i)
     {
-        if ((anInstant - stepSize_ * 2) < validityInterval->getStart())
-        {
-            stencilShift = validityInterval->getStart() - (anInstant - stepSize_ * 2);
-        }
-        else if ((anInstant + stepSize_ * 2) > validityInterval->getEnd())
-        {
-            stencilShift = validityInterval->getEnd() - (anInstant + stepSize_ * 2);
-        }
-    }
+        const int stepCount = firstStepCount + static_cast<int>(isReversed ? (nodeCount - 1 - i) : i);
 
-    const Array<Instant> instants = {
-        anInstant - stepSize_ * 2 + stencilShift,
-        anInstant - stepSize_ + stencilShift,
-        anInstant + stencilShift,
-        anInstant + stepSize_ + stencilShift,
-        anInstant + stepSize_ * 2 + stencilShift,
-    };
+        const Instant instant = stencil.origin + step * static_cast<double>(stepCount);
 
-    VectorXd times(instants.getSize());
-    MatrixXd positionCoordinates(3, instants.getSize());
-
-    Size i = 0;
-    for (const auto& instant : instants)
-    {
-        times(i) = (instant - anInstant).inSeconds();
+        times(i) = (instant - stencil.origin).inSeconds();
 
         positionCoordinates.col(i) =
             (instant == anInstant) ? position.getCoordinates() : calculateNadirPositionAt(instant).getCoordinates();
-
-        ++i;
     }
 
     const Array<Shared<const Interpolator>> interpolators = {

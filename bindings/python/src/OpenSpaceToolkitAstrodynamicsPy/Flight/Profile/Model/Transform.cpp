@@ -10,6 +10,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
     using ostk::core::type::Shared;
 
     using ostk::physics::coordinate::Frame;
+    using ostk::physics::time::Instant;
     using ostk::physics::time::Interval;
     using DynamicProvider = ostk::physics::coordinate::frame::provider::Dynamic;
 
@@ -27,20 +28,22 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
     )
 
         .def(
-            init<const DynamicProvider&, const Shared<const Frame>&, const std::optional<Interval>&>(),
+            init<
+                const DynamicProvider&,
+                const Shared<const Frame>&,
+                const std::function<std::optional<Interval>(const Instant&)>&>(),
             R"doc(
                 Constructor.
 
                 Args:
                     dynamic_provider (DynamicProvider): The dynamic provider of the transform.
                     frame (Frame): The frame of the transform.
-                    validity_interval (Interval | None): The time interval over which the dynamic provider is
-                        defined, or None if it is not bounded in time. Defaults to None.
+                    continuous_interval_provider (Callable[[Instant], Interval | None] | None): The function returning the continuous interval of the dynamic provider around an instant (see `get_continuous_interval_at`). Defaults to None, in which case no bound applies.
 
              )doc",
             arg("dynamic_provider"),
             arg("frame"),
-            arg("validity_interval") = none()
+            arg("continuous_interval_provider") = none()
         )
 
         .def("__str__", &(shiftToString<Transform>))
@@ -97,7 +100,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
             R"doc(
                 Create a transform for inertial pointing.
 
-                The validity interval of the model is that of the trajectory model.
+                The continuous intervals of the model are those of the trajectory model.
 
                 Args:
                     trajectory (Trajectory): The trajectory of the satellite.
@@ -116,7 +119,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
             R"doc(
                 Create a profile aligned with the provided local orbital frame type.
 
-                The validity interval of the model is that of the orbit model.
+                The continuous intervals of the model are those of the orbit model.
 
                 Args:
                     orbit (Orbit): The orbit of the satellite.

@@ -13,6 +13,7 @@
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/SGP4.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/SGP4/SGP4FullPrecision.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -274,6 +275,48 @@ Array<State> SGP4::calculateStatesAt(const Array<Instant>& anInstantArray) const
     }
 
     return stateArray;
+}
+
+std::optional<Interval> SGP4::getContinuousIntervalAt(const Instant& anInstant) const
+{
+    if (tleArray_.getSize() == 1)
+    {
+        return std::nullopt;
+    }
+
+    Array<Interval> containingIntervals = Array<Interval>::Empty();
+    Array<Interval> otherIntervals = Array<Interval>::Empty();
+
+    for (const Interval& validityInterval : validityIntervals_)
+    {
+        (validityInterval.contains(anInstant) ? containingIntervals : otherIntervals).add(validityInterval);
+    }
+
+    if (containingIntervals.isEmpty())
+    {
+        return utility::GetClosestInterval(anInstant, validityIntervals_);
+    }
+
+    // Where TLE intervals overlap, the TLE used depends on the states calculated before. Stop at the bounds of all of
+    // them, for the same TLE to be used over the continuous interval in any case.
+
+    Interval continuousInterval = containingIntervals.getFirst();
+
+    for (const Interval& containingInterval : containingIntervals)
+    {
+        continuousInterval = continuousInterval.getIntersectionWith(containingInterval).value();
+    }
+
+    if (continuousInterval.isDegenerate())
+    {
+        // Instant shared by contiguous intervals. Same selection as when calculating a state: the last TLE used if its
+        // interval contains the instant, the first one whose interval contains it otherwise.
+
+        continuousInterval = validityIntervals_[tleIndex_].contains(anInstant) ? validityIntervals_[tleIndex_]
+                                                                               : containingIntervals.getFirst();
+    }
+
+    return utility::ExcludeIntervals(anInstant, continuousInterval, otherIntervals);
 }
 
 void SGP4::print(std::ostream& anOutputStream, bool displayDecorator) const

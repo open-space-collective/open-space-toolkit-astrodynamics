@@ -24,6 +24,7 @@
 #include <OpenSpaceToolkit/Physics/Unit/Length.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Propagated.hpp>
@@ -31,6 +32,8 @@
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/SGP4/TLE.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Utility.test.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Propagator.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianVelocity.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/NumericalSolver.hpp>
 
 #include <Global.test.hpp>
@@ -67,6 +70,7 @@ using ostk::physics::unit::Length;
 using EarthGravitationalModel = ostk::physics::environment::gravitational::Earth;
 
 using ostk::astrodynamics::trajectory::Orbit;
+using ostk::astrodynamics::trajectory::orbit::model::Composite;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
 using ostk::astrodynamics::trajectory::orbit::model::Propagated;
@@ -75,6 +79,8 @@ using ostk::astrodynamics::trajectory::orbit::model::sgp4::TLE;
 using ostk::astrodynamics::trajectory::orbit::Pass;
 using ostk::astrodynamics::trajectory::Propagator;
 using ostk::astrodynamics::trajectory::State;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianPosition;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianVelocity;
 using ostk::astrodynamics::trajectory::state::NumericalSolver;
 
 TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit, Constructor)
@@ -1375,6 +1381,76 @@ TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit, GetOrbitalFrame)
                        );
             }
         }
+    }
+}
+
+TEST(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit, GetOrbitalFrame_BoundedModel)
+{
+    const Shared<const Earth> earthSPtr = std::make_shared<Earth>(Earth::Default());
+
+    const Instant epoch = Instant::DateTime(DateTime(2024, 1, 1, 0, 0, 0), Scale::UTC);
+
+    // Eccentric orbit, for the angular velocity of its frames not to be constant
+    const auto keplerModelSPtr = std::make_shared<const Kepler>(Kepler(
+        COE(Length::Kilometers(9500.0),
+            0.3,
+            Angle::Degrees(97.4),
+            Angle::Degrees(10.0),
+            Angle::Degrees(30.0),
+            Angle::Degrees(40.0)),
+        epoch,
+        EarthGravitationalModel::EGM2008.gravitationalParameter_,
+        EarthGravitationalModel::EGM2008.equatorialRadius_,
+        EarthGravitationalModel::EGM2008.J2_,
+        EarthGravitationalModel::EGM2008.J4_,
+        Kepler::PerturbationType::None
+    ));
+
+    const Instant end = epoch + Duration::Seconds(20.0);
+
+    const Orbit orbit = {*keplerModelSPtr, earthSPtr};
+    const Orbit boundedOrbit = {
+        Composite(
+            {{keplerModelSPtr, Interval::Closed(epoch, end)}},
+            {CartesianPosition::Default(), CartesianVelocity::Default()},
+            false
+        ),
+        earthSPtr,
+    };
+
+    for (const Orbit::FrameType &frameType :
+         {Orbit::FrameType::NED,
+          Orbit::FrameType::LVLH,
+          Orbit::FrameType::VVLH,
+          Orbit::FrameType::LVLHGDGT,
+          Orbit::FrameType::TNW})
+    {
+        const Shared<const Frame> frameSPtr = orbit.getOrbitalFrame(frameType);
+        const Shared<const Frame> boundedFrameSPtr = boundedOrbit.getOrbitalFrame(frameType);
+
+        const auto angularVelocityAt = [](const Shared<const Frame> &aFrameSPtr, const Instant &anInstant) -> Vector3d
+        {
+            return Frame::GCRF()->getTransformTo(aFrameSPtr, anInstant).getAngularVelocity();
+        };
+
+        // Same forward difference
+        for (const Instant &instant : {epoch, epoch + Duration::Seconds(10.0), end - Duration::Seconds(0.1)})
+        {
+            EXPECT_EQ(angularVelocityAt(boundedFrameSPtr, instant), angularVelocityAt(frameSPtr, instant));
+        }
+
+        // The forward difference would reach beyond the end of the orbit. Measured maximum error: 2.0e-9 rad/s (NED).
+        // A plain backward difference would be up to 7.6e-7 rad/s off.
+        for (const Instant &instant : {end - Duration::Seconds(0.05), end - Duration::Nanoseconds(1.0), end})
+        {
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                angularVelocityAt(boundedFrameSPtr, instant), angularVelocityAt(frameSPtr, instant), 3e-9
+            );
+        }
+
+        EXPECT_THROW(
+            angularVelocityAt(boundedFrameSPtr, end + Duration::Nanoseconds(1.0)), ostk::core::error::RuntimeError
+        );
     }
 }
 

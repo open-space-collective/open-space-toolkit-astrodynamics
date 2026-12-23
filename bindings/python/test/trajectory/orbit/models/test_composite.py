@@ -168,6 +168,58 @@ class TestComposite:
         assert isinstance(state, State)
         assert state.get_instant() == instant
 
+    def test_get_continuous_interval_at(
+        self,
+        composite: Composite,
+        epoch: Instant,
+        model_and_interval_array: list[tuple],
+        earth: Earth,
+    ):
+        # The arcs, and the gap between them
+        for instant, expected_interval in [
+            (epoch, model_and_interval_array[0][1]),
+            (epoch + Duration.minutes(30.0), model_and_interval_array[0][1]),
+            (epoch + Duration.minutes(60.0), model_and_interval_array[1][1]),
+            (
+                epoch + Duration.minutes(35.0),
+                Interval.open(
+                    epoch + Duration.minutes(30.0), epoch + Duration.minutes(40.0)
+                ),
+            ),
+        ]:
+            assert composite.get_continuous_interval_at(instant) == expected_interval
+            assert (
+                Orbit(composite, earth).get_model().get_continuous_interval_at(instant)
+                == expected_interval
+            )
+
+    def test_get_continuous_interval_at_seam(
+        self,
+        kepler: Kepler,
+        propagated: Propagated,
+        epoch: Instant,
+    ):
+        seam: Instant = epoch + Duration.minutes(10.0)
+        end: Instant = epoch + Duration.minutes(20.0)
+
+        composite = Composite(
+            [
+                (kepler, Interval.half_open_right(epoch, seam)),
+                (propagated, Interval.closed(seam, end)),
+            ],
+            allow_extrapolation=False,
+        )
+
+        assert composite.get_continuous_interval_at(epoch) == Interval.half_open_right(
+            epoch, seam
+        )
+        assert composite.get_continuous_interval_at(seam) == Interval.closed(seam, end)
+
+        # Not defined at the instant: the interval of the closest arc does not contain it
+        instant: Instant = end + Duration.seconds(1.0)
+
+        assert not composite.get_continuous_interval_at(instant).contains_instant(instant)
+
     def test_calculate_states_at(
         self,
         composite: Composite,

@@ -166,7 +166,7 @@ const Instant& TargetScan::getEndInstant() const
     return endInstant_;
 }
 
-std::optional<Interval> TargetScan::getValidityInterval() const
+std::optional<Interval> TargetScan::getContinuousIntervalAt([[maybe_unused]] const Instant& anInstant) const
 {
     return Interval::Closed(startInstant_, endInstant_);
 }

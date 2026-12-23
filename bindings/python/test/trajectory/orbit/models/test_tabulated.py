@@ -266,7 +266,7 @@ class TestTabulated:
         assert orbit is not None
         assert isinstance(orbit, Orbit)
 
-    def test_get_validity_interval(
+    def test_get_continuous_interval_at(
         self,
         test_states: list[State],
         earth,
@@ -277,13 +277,17 @@ class TestTabulated:
             interpolation_type=Interpolator.Type.Linear,
         )
 
-        validity_interval = tabulated.get_validity_interval()
+        interval = tabulated.get_interval()
 
-        assert isinstance(validity_interval, Interval)
-        assert validity_interval == tabulated.get_interval()
+        continuous_interval = tabulated.get_continuous_interval_at(interval.get_center())
+
+        assert isinstance(continuous_interval, Interval)
+        assert continuous_interval == interval
         assert (
-            Orbit(tabulated, earth).get_model().get_validity_interval()
-            == validity_interval
+            Orbit(tabulated, earth)
+            .get_model()
+            .get_continuous_interval_at(interval.get_center())
+            == interval
         )
 
     def test_constructor_with_interpolation_types(

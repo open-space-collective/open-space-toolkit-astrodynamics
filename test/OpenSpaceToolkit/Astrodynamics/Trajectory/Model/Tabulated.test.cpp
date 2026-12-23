@@ -276,20 +276,28 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, OutputFrame)
     }
 }
 
-TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, GetValidityInterval)
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, GetContinuousIntervalAt)
 {
     const Interval expectedInterval = Interval::Closed(states_.getFirst().getInstant(), states_.getLast().getInstant());
+    const Instant instant = expectedInterval.getCenter();
 
     {
         const Tabulated tabulated(states_, Interpolator::Type::Linear);
 
-        EXPECT_EQ(tabulated.getValidityInterval(), expectedInterval);
-        EXPECT_EQ(tabulated.getValidityInterval(), tabulated.getInterval());
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(instant), expectedInterval);
+
+        // The interval does not depend on the instant, and does not contain those at which the model is not defined
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getStart()), expectedInterval);
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getEnd()), expectedInterval);
+        EXPECT_EQ(
+            tabulated.getContinuousIntervalAt(expectedInterval.getEnd() + Duration::Seconds(1.0)), expectedInterval
+        );
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(instant), tabulated.getInterval());
 
         // Accessible from the base model
         const Model& model = tabulated;
 
-        EXPECT_EQ(model.getValidityInterval(), expectedInterval);
+        EXPECT_EQ(model.getContinuousIntervalAt(instant), expectedInterval);
     }
 
     // Set by every constructor, regardless of the order of the provided states
@@ -297,12 +305,15 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, GetValidityInt
         Array<State> reversedStates = states_;
         std::reverse(reversedStates.begin(), reversedStates.end());
 
-        EXPECT_EQ(Tabulated(reversedStates, Interpolator::Type::Linear).getValidityInterval(), expectedInterval);
         EXPECT_EQ(
-            Tabulated(reversedStates, Interpolator::Type::Linear, Frame::ITRF()).getValidityInterval(), expectedInterval
+            Tabulated(reversedStates, Interpolator::Type::Linear).getContinuousIntervalAt(instant), expectedInterval
         );
-        EXPECT_EQ(Tabulated::Default(reversedStates).getValidityInterval(), expectedInterval);
-        EXPECT_EQ(Tabulated::Default(reversedStates, Frame::ITRF()).getValidityInterval(), expectedInterval);
+        EXPECT_EQ(
+            Tabulated(reversedStates, Interpolator::Type::Linear, Frame::ITRF()).getContinuousIntervalAt(instant),
+            expectedInterval
+        );
+        EXPECT_EQ(Tabulated::Default(reversedStates).getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(Tabulated::Default(reversedStates, Frame::ITRF()).getContinuousIntervalAt(instant), expectedInterval);
     }
 
     // Preserved by copies
@@ -312,8 +323,8 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, GetValidityInt
         const Tabulated copiedTabulated = tabulated;
         const Unique<Tabulated> clonedTabulatedUPtr(tabulated.clone());
 
-        EXPECT_EQ(copiedTabulated.getValidityInterval(), expectedInterval);
-        EXPECT_EQ(clonedTabulatedUPtr->getValidityInterval(), expectedInterval);
+        EXPECT_EQ(copiedTabulated.getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(clonedTabulatedUPtr->getContinuousIntervalAt(instant), expectedInterval);
     }
 }
 

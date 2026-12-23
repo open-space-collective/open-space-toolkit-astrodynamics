@@ -105,11 +105,15 @@ class TestTargetScan:
         assert target_scan.get_celestial() is not None
         assert target_scan.get_step_size() is not None
 
-    def test_get_validity_interval(
+    def test_get_continuous_interval_at(
         self,
         target_scan: TargetScan,
     ):
-        assert isinstance(target_scan.get_validity_interval(), Interval)
+        assert target_scan.get_continuous_interval_at(
+            target_scan.get_start_instant()
+        ) == Interval.closed(
+            target_scan.get_start_instant(), target_scan.get_end_instant()
+        )
 
     def test_from_ground_speed(
         self,

@@ -148,18 +148,21 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, Calculate
     }
 }
 
-TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetValidityInterval)
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetContinuousIntervalAt)
 {
-    // Not bounded in time by default, nor when built on a trajectory that is not
-    {
-        EXPECT_EQ(transform_.getValidityInterval(), std::nullopt);
-        EXPECT_EQ(Transform::InertialPointing(orbit_, Quaternion::Unit()).getValidityInterval(), std::nullopt);
-    }
-
     const Interval interval = Interval::Closed(
         Instant::DateTime(DateTime(2018, 1, 1, 0, 0, 0), Scale::UTC),
         Instant::DateTime(DateTime(2018, 1, 1, 0, 10, 0), Scale::UTC)
     );
+
+    // Not bounded in time by default, nor when built on a trajectory that is not
+    {
+        EXPECT_EQ(transform_.getContinuousIntervalAt(interval.getCenter()), std::nullopt);
+        EXPECT_EQ(
+            Transform::InertialPointing(orbit_, Quaternion::Unit()).getContinuousIntervalAt(interval.getCenter()),
+            std::nullopt
+        );
+    }
 
     // Provided at construction
     {
@@ -171,16 +174,25 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetValidi
                 }
             ),
             Frame::GCRF(),
-            interval
+            [interval](const Instant& anInstant) -> std::optional<Interval>
+            {
+                if (interval.contains(anInstant))
+                {
+                    return interval;
+                }
+
+                return std::nullopt;
+            }
         };
 
-        EXPECT_EQ(transform.getValidityInterval(), interval);
+        EXPECT_EQ(transform.getContinuousIntervalAt(interval.getCenter()), interval);
+        EXPECT_EQ(transform.getContinuousIntervalAt(interval.getEnd() + Duration::Seconds(1.0)), std::nullopt);
 
         const Transform copiedTransform = transform;
         const std::unique_ptr<const Transform> clonedTransformUPtr(transform.clone());
 
-        EXPECT_EQ(copiedTransform.getValidityInterval(), interval);
-        EXPECT_EQ(clonedTransformUPtr->getValidityInterval(), interval);
+        EXPECT_EQ(copiedTransform.getContinuousIntervalAt(interval.getCenter()), interval);
+        EXPECT_EQ(clonedTransformUPtr->getContinuousIntervalAt(interval.getCenter()), interval);
     }
 
     // Derived from a bounded trajectory or orbit model
@@ -193,9 +205,15 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_Models_Transform, GetValidi
             orbit_.getCelestialObject()
         };
 
-        EXPECT_EQ(Transform::InertialPointing(tabulatedOrbit, Quaternion::Unit()).getValidityInterval(), interval);
         EXPECT_EQ(
-            Transform::LocalOrbitalFramePointing(tabulatedOrbit, Orbit::FrameType::VVLH).getValidityInterval(), interval
+            Transform::InertialPointing(tabulatedOrbit, Quaternion::Unit())
+                .getContinuousIntervalAt(interval.getCenter()),
+            interval
+        );
+        EXPECT_EQ(
+            Transform::LocalOrbitalFramePointing(tabulatedOrbit, Orbit::FrameType::VVLH)
+                .getContinuousIntervalAt(interval.getCenter()),
+            interval
         );
     }
 }

@@ -3,6 +3,7 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Flight_Profile_Model_Transform__
 #define __OpenSpaceToolkit_Astrodynamics_Flight_Profile_Model_Transform__
 
+#include <functional>
 #include <optional>
 
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
@@ -52,18 +53,17 @@ class Transform : public virtual Model
     ///
     /// @code{.cpp}
     ///     Transform transform(aDynamicTransformProvider, aFrameSPtr) ;
-    ///     Transform transform(aDynamicTransformProvider, aFrameSPtr, anInterval) ;
     /// @endcode
     ///
     /// @param aDynamicTransformProvider A dynamic transform provider.
     /// @param aFrameSPtr A shared pointer to a reference frame.
-    /// @param aValidityInterval The time interval over which the dynamic transform provider is defined, or std::nullopt
-    /// (default) if it is not bounded in time.
+    /// @param aContinuousIntervalProvider A function returning the continuous interval of the dynamic transform
+    /// provider around an instant (see `getContinuousIntervalAt`). Defaults to none, in which case no bound applies.
     /// @throw ostk::core::error::runtime::Undefined If the frame pointer is null.
     Transform(
         const DynamicProvider& aDynamicTransformProvider,
         const Shared<const Frame>& aFrameSPtr,
-        const std::optional<Interval>& aValidityInterval = std::nullopt
+        const std::function<std::optional<Interval>(const Instant&)>& aContinuousIntervalProvider = nullptr
     );
 
     /// @brief Clone the transform model.
@@ -75,10 +75,11 @@ class Transform : public virtual Model
     /// @return A pointer to the cloned transform model.
     virtual Transform* clone() const override;
 
-    /// @brief Get the time interval over which the model is defined: the one given at construction.
+    /// @brief Get the continuous interval around a given instant, from the provider given at construction (if any).
     ///
-    /// @return The validity interval of the model, or std::nullopt if it is not bounded in time.
-    virtual std::optional<Interval> getValidityInterval() const override;
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant, or std::nullopt if no bound applies.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
 
     /// @brief Output stream operator.
     ///
@@ -133,7 +134,7 @@ class Transform : public virtual Model
 
     /// @brief Constructs a flight profile with inertial pointing
     ///
-    /// The validity interval of the model is that of the trajectory model.
+    /// The continuous intervals of the model are those of the trajectory model.
     ///
     /// @param aTrajectory A trajectory
     /// @param aQuaternion A pointing in GCRF
@@ -142,7 +143,7 @@ class Transform : public virtual Model
 
     /// @brief Constructs a flight profile with local orbital frame pointing
     ///
-    /// The validity interval of the model is that of the orbit model.
+    /// The continuous intervals of the model are those of the orbit model.
     ///
     /// @param anOrbit An orbit
     /// @param anOrbitalFrameType An orbital frame type
@@ -157,7 +158,7 @@ class Transform : public virtual Model
    private:
     DynamicProvider transformProvider_;
     Shared<const Frame> frameSPtr_;
-    std::optional<Interval> validityInterval_;
+    std::function<std::optional<Interval>(const Instant&)> continuousIntervalProvider_;
 };
 
 }  // namespace model

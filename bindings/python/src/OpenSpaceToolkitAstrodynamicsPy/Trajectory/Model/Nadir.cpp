@@ -21,8 +21,7 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Model_Nadir(nanobind::mod
         R"doc(
             Nadir trajectory model.
 
-            This model represents a trajectory that follows the nadir direction of an orbit. It is defined wherever the
-            orbit is: its validity interval is that of the orbit model.
+            This model represents a trajectory that follows the nadir direction of an orbit.
         )doc"
     )
 
