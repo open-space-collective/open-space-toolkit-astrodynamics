@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797562443055,
+  "lastUpdate": 1798050294829,
   "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
   "entries": {
     "Benchmark": [
@@ -408,6 +408,144 @@ window.BENCHMARK_DATA = {
             "value": 14.41798406890477,
             "unit": "us/iter",
             "extra": "iterations: 48647\ncpu: 14.415550928114001 us\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "vishwa2710@gmail.com",
+            "name": "Vishwa Shah",
+            "username": "vishwa2710"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1270663b36ab67da1a94a44f313fde9bcb21cf5f",
+          "message": "fix: disable effectivity gating in the ungated QLaw (#782)\n\n* fix: disable effectivity gating in the ungated QLaw\n\nQLaw::constructUngatedGuidanceLaw set the absolute and relative effectivity\nthresholds to 0.0 instead of disabling them. The effectivities are evaluated\nagainst a discretized true anomaly grid, so in between the two grid points\nsurrounding the least effective true anomaly the current thrust can be\nmarginally less effective than every sampled one, yielding a (slightly)\nnegative relative effectivity which a 0.0 threshold still gates.\n\nSegment relies on the ungated guidance law thrusting throughout a maneuver\ninterval (e.g. intervals produced by the maximum maneuver duration / duty\ncycle strategies, and maneuver extraction). A zero-thrust state inside such\nan interval made extractManeuvers throw \"Negative mass flow rate at index N\nafter a zero mass flow rate\".\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* Apply suggestion from @vishwa2710\n\n* Apply batched suggestions from code review\n\nCo-authored-by: Pau Hebrero <65550121+phc1990@users.noreply.github.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>\nCo-authored-by: Pau Hebrero <65550121+phc1990@users.noreply.github.com>",
+          "timestamp": "2026-12-23T18:01:09Z",
+          "tree_id": "223a37d90a60faa121efbc43484ef51b459f53ee",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/1270663b36ab67da1a94a44f313fde9bcb21cf5f"
+        },
+        "date": 1798050294098,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 370057752.90000427,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 178116604.90000004 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 248.6525573333438,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 248.6378483333332 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1073.0252616666764,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1072.5840059999998 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 43.39697066666304,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 43.39652766666665 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation + state filter/iterations:3",
+            "value": 68.62469133333586,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 68.62523366666669 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 1149136633.3000088,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 1149015763.000001 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 3194608350.300001,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3194330192.3 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 3205791569.400003,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3205618934.1 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 3193672254.199987,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 3193520092.4999976 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.30470017199996846,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.3046952119999986 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.0167484140000056,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.0166714340000027 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.0932507349999696,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.0932229649999954 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 1.4273442429999932,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.4272602729999875 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 2.923328199000025,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.923089993000005 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 2.8304211189999933,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.830199800999992 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 2.816417578000028,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.8161946249999943 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 54.38689946000005,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 54.382655682000006 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.007074348999992708,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.007072821999997814 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 10.902853876327942,
+            "unit": "us/iter",
+            "extra": "iterations: 62714\ncpu: 10.902372101923183 us\nthreads: 1"
           }
         ]
       }
