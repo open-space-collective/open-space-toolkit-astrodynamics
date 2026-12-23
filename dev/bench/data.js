@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798050294829,
+  "lastUpdate": 1798055335745,
   "repoUrl": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics",
   "entries": {
     "Benchmark": [
@@ -546,6 +546,144 @@ window.BENCHMARK_DATA = {
             "value": 10.902853876327942,
             "unit": "us/iter",
             "extra": "iterations: 62714\ncpu: 10.902372101923183 us\nthreads: 1"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "vishwa2710@gmail.com",
+            "name": "Vishwa Shah",
+            "username": "vishwa2710"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5cea1b88715149cbecad27c12daa9923b2943258",
+          "message": "fix: only thrust within accepted maneuvers in constrained segments (#783)\n\n* fix: only thrust within accepted maneuvers in constrained segments\n\nWhen solving a maneuver segment with maneuver constraints, gated thrust arcs\nthat were completed within a single integration step (i.e. whose solution had\ntwo states or less) were not extracted as candidate maneuvers, and their\nthrusting states were appended to the segment solution as is. The solution\ntherefore consumed propellant in arcs that bypassed the maneuver constraints\n(e.g. shorter than the minimum maneuver duration), and which were not part of\nthe extracted maneuvers.\n\n- Extract candidate maneuvers from short thrust arcs too, so that they are\n  subjected to the maneuver constraints (and coasted if rejected).\n- Coast through a thrust arc from which no maneuver can be extracted, rather\n  than adding its thrusting states.\n- Re-solve accepted candidate maneuvers with the ungated guidance law over\n  their interval, as the gated guidance law can switch the thrust off within an\n  integration step without being detected, making the solution consume less\n  propellant than its extracted maneuvers.\n- Skip non-thrusting blocks when extracting maneuvers.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test: reference the fix in the thrust arcs regression test\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T19:15:30Z",
+          "tree_id": "567c18b407bfce8e49e153681df831cc50ba8b09",
+          "url": "https://github.com/open-space-collective/open-space-toolkit-astrodynamics/commit/5cea1b88715149cbecad27c12daa9923b2943258"
+        },
+        "date": 1798055334804,
+        "tool": "googlecpp",
+        "benches": [
+          {
+            "name": "Access | Ground Station <> TLE/iterations:10",
+            "value": 490734989.99999857,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 323487142.8 ns\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 450.9488583333147,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 450.79721266666644 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (GCRF out) | 1 target | 2 weeks/iterations:3",
+            "value": 1912.7877346666462,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 1912.488489 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation/iterations:3",
+            "value": 72.12980333330658,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 72.11979333333336 ms\nthreads: 1"
+          },
+          {
+            "name": "Access | Tabulated (ITRF out) | 100 targets | 1 week | Elevation + state filter/iterations:3",
+            "value": 119.27598566668014,
+            "unit": "ms/iter",
+            "extra": "iterations: 3\ncpu: 119.26144833333414 ms\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | Spherical/iterations:10",
+            "value": 2025066010.2999973,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 2024876514.7999992 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1984 {100, 100}/iterations:10",
+            "value": 4874053840.1999855,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4873637755.900001 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM1996 {100, 100}/iterations:10",
+            "value": 4879108915.900008,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4878644573.6 ns\nthreads: 1"
+          },
+          {
+            "name": "Propagation | Numerical | EGM2008 {100, 100}/iterations:10",
+            "value": 4876332000.399986,
+            "unit": "ns/iter",
+            "extra": "iterations: 10\ncpu: 4875802633.199995 ns\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_550_to_580/iterations:1",
+            "value": 0.6117302460000928,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.6116640049999944 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_SMA_550_to_580/iterations:1",
+            "value": 1.7782070920000024,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.778092966999992 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_FiniteDifference_SMA_550_to_580/iterations:1",
+            "value": 1.9028972189998967,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 1.9027466269999707 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_Analytical_Frozen_550_to_580/iterations:1",
+            "value": 2.6452962529999695,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 2.6450873650000233 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_ConstantThrust_Intrack_DutyCycle_550_to_580/iterations:1",
+            "value": 5.316833493000104,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 5.316365519000016 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Sequence_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 5.498937183999942,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 5.498325691000019 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_SMA_AoP/iterations:1",
+            "value": 5.4818851219998805,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 5.481381628999998 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_FullHorizon/iterations:1",
+            "value": 63.79577856699996,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 63.78916349899998 s\nthreads: 1"
+          },
+          {
+            "name": "BM_Segment_QLaw_SSO_540_to_550_ExtractManeuvers/iterations:1",
+            "value": 0.010314805000007254,
+            "unit": "s/iter",
+            "extra": "iterations: 1\ncpu: 0.010313498000016352 s\nthreads: 1"
+          },
+          {
+            "name": "BM_QLaw_CalculateThrustAccelerationAt",
+            "value": 17.173525355762578,
+            "unit": "us/iter",
+            "extra": "iterations: 40898\ncpu: 17.171875079466417 us\nthreads: 1"
           }
         ]
       }
