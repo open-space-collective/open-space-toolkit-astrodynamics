@@ -5293,6 +5293,180 @@ TEST_F(
     ));
 }
 
+TEST_F(
+    OpenSpaceToolkit_Astrodynamics_Trajectory_Segment, Regression_Solve_ThrustArcsBelowMinimumDurationAreNotPropagated
+)
+{
+    // This test reproduces an issue where the (gated) Q-Law thrust arcs that were shorter than an integration step,
+    // and thus too short to be extracted as a maneuver, were kept (thrusting) in the segment solution states. The
+    // segment solution was thus consuming propellant outside of any of its (constraint compliant) maneuvers, e.g. in
+    // thrust arcs shorter than the minimum maneuver duration.
+    //
+    // All the thrust in the segment solution must belong to an accepted maneuver.
+    //
+    // It tests the fix: https://github.com/open-space-collective/open-space-toolkit-astrodynamics/pull/783
+    const Shared<Celestial> earthSPtr = std::make_shared<Celestial>(Earth::FromModels(
+        std::make_shared<EarthGravitationalModel>(EarthGravitationalModel::Type::EGM96, std::nullopt, 10, 10),
+        nullptr,
+        nullptr
+    ));
+
+    const Instant initialInstant = Instant::DateTime(DateTime(2025, 6, 1, 0, 0, 0), Scale::UTC);
+
+    const Shared<const CoordinateBroker> coordinateBrokerSPtr = std::make_shared<CoordinateBroker>(CoordinateBroker({
+        CartesianPosition::Default(),
+        CartesianVelocity::Default(),
+        CoordinateSubset::Mass(),
+    }));
+
+    VectorXd initialCoordinates(7);
+    initialCoordinates << 4537950.954720103, 5300527.859047664, -27918.641444676985,  // position (m)
+        802.0014841065088, -659.0524967221168, 7488.341696993497,                     // velocity (m/s)
+        221.1;                                                                        // mass (kg)
+
+    const State initialState(initialInstant, initialCoordinates, Frame::GCRF(), coordinateBrokerSPtr);
+
+    const Composite satelliteGeometry = Composite(Cuboid(
+        {0.0, 0.0, 0.0},
+        {ostk::mathematics::object::Vector3d {1.0, 0.0, 0.0},
+         ostk::mathematics::object::Vector3d {0.0, 1.0, 0.0},
+         ostk::mathematics::object::Vector3d {0.0, 0.0, 1.0}},
+        {1.0, 0.0, 0.0}
+    ));
+
+    const SatelliteSystem satelliteSystem(
+        Mass::Kilograms(210.4),  // dry mass
+        satelliteGeometry,
+        Matrix3d::Identity(),
+        0.0,
+        0.0,
+        PropulsionSystem(0.01552, 1140.26)  // thrust (N), specific impulse (s)
+    );
+
+    const Environment environment(initialInstant, {earthSPtr});
+    const Array<Shared<Dynamics>> dynamics = Dynamics::FromEnvironment(environment);
+
+    // Station keeping Q-Law, whose effectivity thresholds and tolerances switch the thrust on and off frequently
+    const COE targetCOE = {
+        Length::Meters(6971958.720926859),
+        0.0012137624258997826,
+        Angle::Degrees(97.7879967275102),
+        Angle::Degrees(0.0),
+        Angle::Degrees(89.99664968504604),
+        Angle::Degrees(0.0),
+    };
+
+    const QLaw::Parameters qlawParams = {
+        {
+            {COE::Element::SemiMajorAxis, {3.0, 3.0 * 2.0}},
+            {COE::Element::Eccentricity, {1.0, 2.0e-6}},
+            {COE::Element::Aop, {1.0, Angle::Degrees(0.1).inRadians()}},
+            {COE::Element::Inclination, {0.1, 0.1 * Angle::Degrees(1.0e-3).inRadians()}},
+        },
+        3,                           // m
+        4,                           // n
+        2,                           // r
+        0.01,                        // b
+        100,                         // k
+        0.0,                         // periapsisWeight
+        Length::Kilometers(6578.0),  // minimumPeriapsisRadius
+        0.5,                         // absoluteEffectivityThreshold
+        0.5,                         // relativeEffectivityThreshold
+    };
+
+    const Shared<QLaw> qlawSPtr = std::make_shared<QLaw>(
+        targetCOE,
+        earthSPtr->getGravitationalParameter(),
+        qlawParams,
+        QLaw::COEDomain::BrouwerLyddaneMeanShort,
+        QLaw::GradientStrategy::Analytical,
+        Frame::CIRF()
+    );
+
+    const Shared<Thruster> thrusterSPtr = std::make_shared<Thruster>(satelliteSystem, qlawSPtr);
+
+    const NumericalSolver numericalSolver = {
+        NumericalSolver::LogType::NoLog,
+        NumericalSolver::StepperType::RungeKuttaFehlberg78,
+        30.0,
+        1.0e-12,
+        1.0e-12,
+        RootSolver::Default(),
+    };
+
+    const Shared<InstantCondition> segmentEndCondition = std::make_shared<InstantCondition>(
+        InstantCondition::Criterion::StrictlyPositive, initialInstant + Duration::Seconds(6000.0)
+    );
+
+    const Duration minimumManeuverDuration = Duration::Seconds(60.0);
+
+    const Segment maneuverSegment = Segment::Maneuver(
+        "QLaw Maneuver Segment",
+        segmentEndCondition,
+        thrusterSPtr,
+        dynamics,
+        numericalSolver,
+        Segment::ManeuverConstraints(minimumManeuverDuration)
+    );
+
+    const Segment::Solution solution = maneuverSegment.solve(initialState, Duration::Seconds(7000.0));
+
+    ASSERT_STATES_ARE_STRICTLY_MONOTONIC(solution.states);
+
+    const Array<Maneuver> maneuvers = solution.extractManeuvers(Frame::GCRF());
+
+    ASSERT_FALSE(maneuvers.isEmpty());
+
+    // Every maneuver complies with the minimum maneuver duration constraint
+    for (const Maneuver& maneuver : maneuvers)
+    {
+        EXPECT_GE(maneuver.getInterval().getDuration(), minimumManeuverDuration);
+    }
+
+    // The propellant consumed by the segment solution is the one consumed by its maneuvers
+    double maneuversDeltaMass = 0.0;
+
+    for (const Maneuver& maneuver : maneuvers)
+    {
+        maneuversDeltaMass += maneuver.calculateDeltaMass().inKilograms();
+    }
+
+    EXPECT_NEAR(solution.computeDeltaMass().inKilograms(), maneuversDeltaMass, 1.0e-3 * maneuversDeltaMass);
+
+    // Every thrust arc of the segment solution (i.e. consecutive states over which mass is consumed) belongs to a
+    // maneuver, and complies with the minimum maneuver duration constraint
+    Array<Interval> thrustArcs = Array<Interval>::Empty();
+
+    for (Size i = 0; i < solution.states.getSize() - 1; ++i)
+    {
+        const State& state = solution.states[i];
+        const State& nextState = solution.states[i + 1];
+
+        if (nextState.extractCoordinate(CoordinateSubset::Mass())[0] >=
+            state.extractCoordinate(CoordinateSubset::Mass())[0])
+        {
+            continue;
+        }
+
+        if (!thrustArcs.isEmpty() && thrustArcs.accessLast().getEnd() == state.getInstant())
+        {
+            thrustArcs.accessLast() = Interval::Closed(thrustArcs.accessLast().getStart(), nextState.getInstant());
+        }
+        else
+        {
+            thrustArcs.add(Interval::Closed(state.getInstant(), nextState.getInstant()));
+        }
+    }
+
+    ASSERT_EQ(thrustArcs.getSize(), maneuvers.getSize());
+
+    for (Size i = 0; i < thrustArcs.getSize(); ++i)
+    {
+        EXPECT_GE(thrustArcs[i].getDuration(), minimumManeuverDuration) << thrustArcs[i];
+        EXPECT_EQ(thrustArcs[i], maneuvers[i].getInterval());
+    }
+}
+
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Segment, StringFromMaximumManeuverDurationViolationStrategy)
 {
     {
