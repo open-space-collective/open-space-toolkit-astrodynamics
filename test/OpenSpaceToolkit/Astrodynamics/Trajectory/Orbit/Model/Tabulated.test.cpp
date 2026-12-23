@@ -4,13 +4,16 @@
 #include <OpenSpaceToolkit/Core/Container/Map.hpp>
 #include <OpenSpaceToolkit/Core/Container/Table.hpp>
 #include <OpenSpaceToolkit/Core/Type/Shared.hpp>
+#include <OpenSpaceToolkit/Core/Type/Unique.hpp>
 
 #include <OpenSpaceToolkit/Mathematics/CurveFitting/Interpolator.hpp>
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
 #include <OpenSpaceToolkit/Physics/Coordinate/Frame.hpp>
 #include <OpenSpaceToolkit/Physics/Environment.hpp>
+#include <OpenSpaceToolkit/Physics/Environment/Object/Celestial/Earth.hpp>
 
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
@@ -28,6 +31,7 @@ using ostk::core::type::Index;
 using ostk::core::type::Shared;
 using ostk::core::type::Size;
 using ostk::core::type::String;
+using ostk::core::type::Unique;
 
 using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::object::VectorXd;
@@ -36,11 +40,13 @@ using ostk::physics::coordinate::Frame;
 using ostk::physics::coordinate::Position;
 using ostk::physics::coordinate::Velocity;
 using ostk::physics::Environment;
+using ostk::physics::environment::object::celestial::Earth;
 using ostk::physics::time::DateTime;
 using ostk::physics::time::Duration;
 using ostk::physics::time::Instant;
 using ostk::physics::time::Scale;
 
+using ostk::astrodynamics::trajectory::Orbit;
 using ostk::astrodynamics::trajectory::orbit::Model;
 using ostk::astrodynamics::trajectory::orbit::model::Tabulated;
 using ostk::astrodynamics::trajectory::State;
@@ -271,6 +277,58 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Tabulated, GetInter
     EXPECT_TRUE(
         tabulated.getInterval() == Interval::Closed(states_.getFirst().getInstant(), states_.getLast().getInstant())
     );
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Tabulated, GetContinuousIntervalAt)
+{
+    using ostk::physics::time::Interval;
+
+    const Interval expectedInterval = Interval::Closed(states_.getFirst().getInstant(), states_.getLast().getInstant());
+    const Instant instant = expectedInterval.getCenter();
+
+    {
+        const Tabulated tabulated(states_, Interpolator::Type::Linear);
+
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(instant), expectedInterval);
+
+        // The interval does not depend on the instant, and does not contain those at which the model is not defined
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getStart()), expectedInterval);
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getEnd()), expectedInterval);
+        EXPECT_EQ(
+            tabulated.getContinuousIntervalAt(expectedInterval.getEnd() + Duration::Seconds(1.0)), expectedInterval
+        );
+
+        // Accessible from the base models, and from the orbit
+        const Model& orbitModel = tabulated;
+        const ostk::astrodynamics::trajectory::Model& trajectoryModel = tabulated;
+
+        EXPECT_EQ(orbitModel.getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(trajectoryModel.getContinuousIntervalAt(instant), expectedInterval);
+
+        const Orbit orbit = {tabulated, std::make_shared<Earth>(Earth::Spherical())};
+
+        EXPECT_EQ(orbit.getModel().getContinuousIntervalAt(instant), expectedInterval);
+    }
+
+    {
+        EXPECT_EQ(
+            Tabulated(states_, Interpolator::Type::Linear, Frame::ITRF()).getContinuousIntervalAt(instant),
+            expectedInterval
+        );
+        EXPECT_EQ(Tabulated::Default(states_).getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(Tabulated::Default(states_, Frame::ITRF()).getContinuousIntervalAt(instant), expectedInterval);
+    }
+
+    // Preserved by copies
+    {
+        const Tabulated tabulated(states_, Interpolator::Type::Linear);
+
+        const Tabulated copiedTabulated = tabulated;
+        const Unique<Tabulated> clonedTabulatedUPtr(tabulated.clone());
+
+        EXPECT_EQ(copiedTabulated.getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(clonedTabulatedUPtr->getContinuousIntervalAt(instant), expectedInterval);
+    }
 }
 
 TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_Tabulated, EqualToOperator)

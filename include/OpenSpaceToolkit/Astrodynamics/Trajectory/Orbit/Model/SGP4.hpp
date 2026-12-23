@@ -3,6 +3,8 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_SGP4__
 #define __OpenSpaceToolkit_Astrodynamics_Trajectory_Orbit_Model_SGP4__
 
+#include <optional>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 #include <OpenSpaceToolkit/Core/Container/Pair.hpp>
 #include <OpenSpaceToolkit/Core/Type/Shared.hpp>
@@ -244,6 +246,18 @@ class SGP4 : public ostk::astrodynamics::trajectory::orbit::Model
     /// @param anInstantArray An array of instants at which to calculate the states.
     /// @return An array of orbital states at the given instants.
     virtual Array<State> calculateStatesAt(const Array<Instant>& anInstantArray) const override;
+
+    /// @brief Get the continuous interval around a given instant: that over which the same TLE is used.
+    ///
+    /// @details It stops at the bounds of all the TLE intervals, including those that overlap, as the TLE used there
+    /// depends on the states calculated before. At the instant shared by two contiguous intervals, it is that of the
+    /// TLE that is used.
+    ///
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant, or std::nullopt if the model has a single TLE, which is used
+    /// at any instant. The model is not defined at the instant if the interval does not contain it: the interval is
+    /// then that of the closest TLE interval.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
 
     /// @brief Print the SGP4 model to an output stream.
     ///

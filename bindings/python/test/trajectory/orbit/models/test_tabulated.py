@@ -12,7 +12,7 @@ from ostk.astrodynamics.trajectory.state.coordinate_subset import (
 from ostk.mathematics.curve_fitting import Interpolator
 from ostk.physics import Environment
 from ostk.physics.coordinate import Frame, Position, Velocity
-from ostk.physics.time import DateTime, Duration, Instant, Scale
+from ostk.physics.time import DateTime, Duration, Instant, Interval, Scale
 
 
 @pytest.fixture
@@ -266,6 +266,30 @@ class TestTabulated:
         assert orbit is not None
         assert isinstance(orbit, Orbit)
 
+    def test_get_continuous_interval_at(
+        self,
+        test_states: list[State],
+        earth,
+    ):
+        tabulated = Tabulated(
+            states=test_states,
+            initial_revolution_number=1,
+            interpolation_type=Interpolator.Type.Linear,
+        )
+
+        interval = tabulated.get_interval()
+
+        continuous_interval = tabulated.get_continuous_interval_at(interval.get_center())
+
+        assert isinstance(continuous_interval, Interval)
+        assert continuous_interval == interval
+        assert (
+            Orbit(tabulated, earth)
+            .get_model()
+            .get_continuous_interval_at(interval.get_center())
+            == interval
+        )
+
     def test_constructor_with_interpolation_types(
         self,
         test_states: list[State],
@@ -511,12 +535,12 @@ class TestTabulated:
             interpolation_type=interpolation_type,
         )
 
-        with pytest.raises(Exception):
+        with pytest.raises(RuntimeError):
             tabulated.calculate_state_at(
-                test_states[0].get_instant() - Duration.seconds(1)
+                test_states[0].get_instant() - Duration.seconds(1.0)
             )
 
-        with pytest.raises(Exception):
+        with pytest.raises(RuntimeError):
             tabulated.calculate_state_at(
-                test_states[-1].get_instant() + Duration.seconds(1)
+                test_states[-1].get_instant() + Duration.seconds(1.0)
             )

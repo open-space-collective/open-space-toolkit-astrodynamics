@@ -1,8 +1,11 @@
 /// Apache License 2.0
 
+#include <algorithm>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 #include <OpenSpaceToolkit/Core/Container/Map.hpp>
 #include <OpenSpaceToolkit/Core/Type/Shared.hpp>
+#include <OpenSpaceToolkit/Core/Type/Unique.hpp>
 
 #include <OpenSpaceToolkit/Mathematics/CurveFitting/Interpolator.hpp>
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
@@ -29,6 +32,7 @@ using ostk::core::container::Array;
 using ostk::core::container::Map;
 using ostk::core::type::Shared;
 using ostk::core::type::Size;
+using ostk::core::type::Unique;
 
 using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::object::VectorXd;
@@ -39,8 +43,10 @@ using ostk::physics::coordinate::Velocity;
 using ostk::physics::time::DateTime;
 using ostk::physics::time::Duration;
 using ostk::physics::time::Instant;
+using ostk::physics::time::Interval;
 using ostk::physics::time::Scale;
 
+using ostk::astrodynamics::trajectory::Model;
 using ostk::astrodynamics::trajectory::model::Tabulated;
 using ostk::astrodynamics::trajectory::State;
 using ostk::astrodynamics::trajectory::state::CoordinateSubset;
@@ -267,6 +273,58 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, OutputFrame)
             { const Tabulated tabulated(states_, interpolationTypes, nullFrameSPtr); },
             ostk::core::error::runtime::Undefined
         );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Trajectory_Model_Tabulated, GetContinuousIntervalAt)
+{
+    const Interval expectedInterval = Interval::Closed(states_.getFirst().getInstant(), states_.getLast().getInstant());
+    const Instant instant = expectedInterval.getCenter();
+
+    {
+        const Tabulated tabulated(states_, Interpolator::Type::Linear);
+
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(instant), expectedInterval);
+
+        // The interval does not depend on the instant, and does not contain those at which the model is not defined
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getStart()), expectedInterval);
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(expectedInterval.getEnd()), expectedInterval);
+        EXPECT_EQ(
+            tabulated.getContinuousIntervalAt(expectedInterval.getEnd() + Duration::Seconds(1.0)), expectedInterval
+        );
+        EXPECT_EQ(tabulated.getContinuousIntervalAt(instant), tabulated.getInterval());
+
+        // Accessible from the base model
+        const Model& model = tabulated;
+
+        EXPECT_EQ(model.getContinuousIntervalAt(instant), expectedInterval);
+    }
+
+    // Set by every constructor, regardless of the order of the provided states
+    {
+        Array<State> reversedStates = states_;
+        std::reverse(reversedStates.begin(), reversedStates.end());
+
+        EXPECT_EQ(
+            Tabulated(reversedStates, Interpolator::Type::Linear).getContinuousIntervalAt(instant), expectedInterval
+        );
+        EXPECT_EQ(
+            Tabulated(reversedStates, Interpolator::Type::Linear, Frame::ITRF()).getContinuousIntervalAt(instant),
+            expectedInterval
+        );
+        EXPECT_EQ(Tabulated::Default(reversedStates).getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(Tabulated::Default(reversedStates, Frame::ITRF()).getContinuousIntervalAt(instant), expectedInterval);
+    }
+
+    // Preserved by copies
+    {
+        const Tabulated tabulated(states_, Interpolator::Type::Linear);
+
+        const Tabulated copiedTabulated = tabulated;
+        const Unique<Tabulated> clonedTabulatedUPtr(tabulated.clone());
+
+        EXPECT_EQ(copiedTabulated.getContinuousIntervalAt(instant), expectedInterval);
+        EXPECT_EQ(clonedTabulatedUPtr->getContinuousIntervalAt(instant), expectedInterval);
     }
 }
 

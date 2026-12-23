@@ -126,6 +126,12 @@ class Tabulated : public virtual Model
     /// @return Interval of the model
     Interval getInterval() const;
 
+    /// @brief Get the continuous interval around a given instant: that of the states of the model.
+    ///
+    /// @param anInstant An instant.
+    /// @return The interval of the model. The model is not defined at the instant if it does not contain it.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
+
     /// @brief Get the interpolation type
     ///
     /// @return Interpolation type

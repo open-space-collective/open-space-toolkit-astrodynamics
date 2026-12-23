@@ -9,6 +9,7 @@
 #include <OpenSpaceToolkit/Mathematics/Object/Vector.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -27,6 +28,8 @@ using ostk::mathematics::curvefitting::Interpolator;
 using ostk::mathematics::object::MatrixXd;
 using ostk::mathematics::object::Vector3d;
 using ostk::mathematics::object::VectorXd;
+
+using ostk::astrodynamics::utility::Stencil;
 
 Nadir::Nadir(const Orbit& anOrbit, const Duration& aStepSize)
     : Model(),
@@ -67,47 +70,66 @@ const Duration& Nadir::getStepSize() const
     return stepSize_;
 }
 
+std::optional<Interval> Nadir::getContinuousIntervalAt(const Instant& anInstant) const
+{
+    return orbit_.getModel().getContinuousIntervalAt(anInstant);
+}
+
 State Nadir::calculateStateAt(const Instant& anInstant) const
 {
-    // interpolate the velocity using polynomial interpolation
-
-    const Array<Instant> instants = {
-        anInstant - stepSize_ * 2,
-        anInstant - stepSize_,
-        anInstant,
-        anInstant + stepSize_,
-        anInstant + stepSize_ * 2,
-    };
-
-    VectorXd times(instants.getSize());
-    MatrixXd positionCoordinates(3, instants.getSize());
-
-    std::optional<Position> position = std::nullopt;
-
     const Shared<const Frame> celestialBodyFrame = orbit_.getCelestialObject()->getFrame();
 
-    Size i = 0;
-    for (const auto& instant : instants)
+    const auto calculateNadirPositionAt = [this, &celestialBodyFrame](const Instant& anEvaluationInstant) -> Position
     {
-        times(i) = (instant - anInstant).inSeconds();
-
-        const State state = orbit_.getStateAt(instant);
+        const State state = orbit_.getStateAt(anEvaluationInstant);
 
         const LLA lla =
-            LLA::FromPosition(state.getPosition().inFrame(celestialBodyFrame, instant), orbit_.getCelestialObject())
+            LLA::FromPosition(
+                state.getPosition().inFrame(celestialBodyFrame, anEvaluationInstant), orbit_.getCelestialObject()
+            )
                 .onSurface();
 
-        const physics::coordinate::Position positionAtInstant =
-            physics::coordinate::Position::FromLLA(lla, orbit_.getCelestialObject()).inFrame(Frame::GCRF(), instant);
+        return Position::FromLLA(lla, orbit_.getCelestialObject()).inFrame(Frame::GCRF(), anEvaluationInstant);
+    };
 
-        if (instant == anInstant)
-        {
-            position = positionAtInstant;
-        }
+    const Position position = calculateNadirPositionAt(anInstant);
 
-        positionCoordinates.col(i) = positionAtInstant.getCoordinates();
+    // Interpolate the velocity using polynomial interpolation, over a stencil that spans two steps on both sides of the
+    // instant. If it does not fit in the continuous interval of the orbit, it spans four steps on the same side
+    // instead. The stencil of an isolated instant is left as is, for the orbit model to throw.
 
-        ++i;
+    const Stencil stencil = utility::PlaceStencil(
+                                [this](const Instant& anEvaluationInstant) -> std::optional<Interval>
+                                {
+                                    return this->getContinuousIntervalAt(anEvaluationInstant);
+                                },
+                                anInstant,
+                                stepSize_ * 2.0,
+                                2
+    )
+                                .value_or(Stencil {anInstant, stepSize_ * 2.0, true});
+
+    const Duration step = stencil.step / 2.0;
+    const int firstStepCount = stencil.isCentral ? -2 : 0;
+
+    // The interpolators require increasing times
+    const bool isReversed = !step.isPositive();
+
+    const Size nodeCount = 5;
+
+    VectorXd times(nodeCount);
+    MatrixXd positionCoordinates(3, nodeCount);
+
+    for (Size i = 0; i < nodeCount; ++i)
+    {
+        const int stepCount = firstStepCount + static_cast<int>(isReversed ? (nodeCount - 1 - i) : i);
+
+        const Instant instant = stencil.origin + step * static_cast<double>(stepCount);
+
+        times(i) = (instant - stencil.origin).inSeconds();
+
+        positionCoordinates.col(i) =
+            (instant == anInstant) ? position.getCoordinates() : calculateNadirPositionAt(instant).getCoordinates();
     }
 
     const Array<Shared<const Interpolator>> interpolators = {
@@ -124,7 +146,7 @@ State Nadir::calculateStateAt(const Instant& anInstant) const
 
     const Velocity velocity = Velocity::MetersPerSecond(velocityCoordinates, Frame::GCRF());
 
-    return State(anInstant, position.value(), velocity);
+    return State(anInstant, position, velocity);
 }
 
 void Nadir::print(std::ostream& anOutputStream, bool displayDecorator) const

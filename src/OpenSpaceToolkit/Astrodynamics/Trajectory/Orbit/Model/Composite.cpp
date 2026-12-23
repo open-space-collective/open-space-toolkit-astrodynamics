@@ -9,6 +9,7 @@
 #include <OpenSpaceToolkit/Physics/Time/Duration.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 namespace ostk
 {
@@ -233,6 +234,90 @@ Array<State> Composite::calculateStatesAt(const Array<Instant>& anInstantArray) 
     }
 
     return states;
+}
+
+std::optional<Interval> Composite::getContinuousIntervalAt(const Instant& anInstant) const
+{
+    Array<Interval> intervals = Array<Interval>::Empty();
+    bool isWithinArc = false;
+
+    for (const auto& [modelSPtr, interval] : modelSPtrAndIntervalArray_)
+    {
+        intervals.add(interval);
+        isWithinArc = isWithinArc || interval.contains(anInstant);
+    }
+
+    if (!isWithinArc && !allowExtrapolation_)
+    {
+        return utility::GetClosestInterval(anInstant, intervals);
+    }
+
+    // The arcs used at the instant either contain it, touch it (it is one of their bounds, which they do not contain),
+    // or are the neighbors that are extrapolated at the instant.
+
+    Interval continuousInterval =
+        Interval::Closed(anInstant - utility::UnboundedExtent, anInstant + utility::UnboundedExtent);
+
+    Array<bool> isArcUsed(intervals.getSize(), false);
+    bool isTouchingEnd = false;
+    bool isTouchingStart = false;
+
+    for (const auto& [arcIndex, weight] : this->calculateNonZeroWeightsAt(anInstant))
+    {
+        isArcUsed[arcIndex] = true;
+
+        if (!isWithinArc)
+        {
+            isTouchingEnd = isTouchingEnd || (intervals[arcIndex].getEnd() == anInstant);
+            isTouchingStart = isTouchingStart || (intervals[arcIndex].getStart() == anInstant);
+        }
+    }
+
+    if (isTouchingEnd && isTouchingStart)
+    {
+        // Between contiguous open arcs: the instant is the only one at which both sides are averaged
+        return Interval::Closed(anInstant, anInstant);
+    }
+
+    Array<Interval> excludedIntervals = Array<Interval>::Empty();
+
+    for (Index arcIndex = 0; arcIndex < intervals.getSize(); ++arcIndex)
+    {
+        const Interval& interval = intervals[arcIndex];
+
+        if (!isArcUsed[arcIndex] || !(isWithinArc || isTouchingEnd || isTouchingStart))
+        {
+            excludedIntervals.add(interval);
+            continue;
+        }
+
+        // The state is that of the arc model at a bound that is touched: it is continuous with the arc
+
+        const bool containsStart = isTouchingStart || interval.contains(interval.getStart());
+        const bool containsEnd = isTouchingEnd || interval.contains(interval.getEnd());
+
+        const Interval::Type intervalType = containsStart
+                                              ? (containsEnd ? Interval::Type::Closed : Interval::Type::HalfOpenRight)
+                                              : (containsEnd ? Interval::Type::HalfOpenLeft : Interval::Type::Open);
+
+        continuousInterval =
+            continuousInterval.getIntersectionWith(Interval(interval.getStart(), interval.getEnd(), intervalType))
+                .value();
+    }
+
+    std::optional<Interval> result = utility::ExcludeIntervals(anInstant, continuousInterval, excludedIntervals);
+
+    for (Index arcIndex = 0; arcIndex < intervals.getSize(); ++arcIndex)
+    {
+        if (isArcUsed[arcIndex])
+        {
+            result = utility::IntersectContinuousIntervals(
+                anInstant, result, modelSPtrAndIntervalArray_[arcIndex].first->getContinuousIntervalAt(anInstant)
+            );
+        }
+    }
+
+    return result;
 }
 
 void Composite::print(std::ostream& anOutputStream, bool displayDecorator) const

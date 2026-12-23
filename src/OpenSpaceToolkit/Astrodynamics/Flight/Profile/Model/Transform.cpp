@@ -16,9 +16,14 @@ namespace profile
 namespace model
 {
 
-Transform::Transform(const DynamicProvider& aDynamicTransformProvider, const Shared<const Frame>& aFrameSPtr)
+Transform::Transform(
+    const DynamicProvider& aDynamicTransformProvider,
+    const Shared<const Frame>& aFrameSPtr,
+    const std::function<std::optional<Interval>(const Instant&)>& aContinuousIntervalProvider
+)
     : transformProvider_(aDynamicTransformProvider),
-      frameSPtr_(aFrameSPtr)
+      frameSPtr_(aFrameSPtr),
+      continuousIntervalProvider_(aContinuousIntervalProvider)
 {
     if (frameSPtr_ == nullptr)
     {
@@ -29,6 +34,11 @@ Transform::Transform(const DynamicProvider& aDynamicTransformProvider, const Sha
 Transform* Transform::clone() const
 {
     return new Transform(*this);
+}
+
+std::optional<Interval> Transform::getContinuousIntervalAt(const Instant& anInstant) const
+{
+    return (continuousIntervalProvider_ != nullptr) ? continuousIntervalProvider_(anInstant) : std::nullopt;
 }
 
 std::ostream& operator<<(std::ostream& anOutputStream, const Transform& aTransformModel)
@@ -120,7 +130,12 @@ Transform Transform::InertialPointing(const Trajectory& aTrajectory, const Quate
         }
     };
 
-    return {dynamicTransformProvider, Frame::GCRF()};
+    const auto continuousIntervalProvider = [aTrajectory](const Instant& anInstant) -> std::optional<Interval>
+    {
+        return aTrajectory.getModel().getContinuousIntervalAt(anInstant);
+    };
+
+    return {dynamicTransformProvider, Frame::GCRF(), continuousIntervalProvider};
 }
 
 Transform Transform::LocalOrbitalFramePointing(
@@ -140,7 +155,12 @@ Transform Transform::LocalOrbitalFramePointing(
         }
     };
 
-    return {dynamicTransformProvider, Frame::GCRF()};
+    const auto continuousIntervalProvider = [anOrbit](const Instant& anInstant) -> std::optional<Interval>
+    {
+        return anOrbit.getModel().getContinuousIntervalAt(anInstant);
+    };
+
+    return {dynamicTransformProvider, Frame::GCRF(), continuousIntervalProvider};
 }
 
 bool Transform::operator==(const Model& aModel) const

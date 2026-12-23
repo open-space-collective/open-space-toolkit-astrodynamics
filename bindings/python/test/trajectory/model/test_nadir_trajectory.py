@@ -2,8 +2,12 @@
 
 import pytest
 
+from ostk.mathematics.curve_fitting import Interpolator
+
 from ostk.physics.environment.object.celestial import Earth
+from ostk.physics.time import Duration
 from ostk.physics.time import Instant
+from ostk.physics.time import Interval
 from ostk.physics.time import DateTime
 from ostk.physics.time import Scale
 from ostk.physics.unit import Length
@@ -13,6 +17,7 @@ from ostk.astrodynamics.trajectory import Orbit
 from ostk.astrodynamics.trajectory import State
 from ostk.astrodynamics.trajectory.model import Nadir
 from ostk.astrodynamics.trajectory.orbit.model import Kepler
+from ostk.astrodynamics.trajectory.orbit.model import Tabulated as TabulatedOrbitModel
 from ostk.astrodynamics.trajectory.orbit.model.kepler import COE
 
 
@@ -105,3 +110,36 @@ class TestNadir:
         nadir: Nadir,
     ):
         assert nadir.get_step_size() is not None
+
+    def test_get_continuous_interval_at(
+        self,
+        orbit: Orbit,
+        nadir: Nadir,
+    ):
+        instant: Instant = Instant.date_time(DateTime(2018, 1, 1, 0, 0, 0), Scale.UTC)
+
+        assert nadir.get_continuous_interval_at(instant) is None
+        assert orbit.get_model().get_continuous_interval_at(instant) is None
+
+    def test_get_continuous_interval_at_from_bounded_orbit(
+        self,
+        orbit: Orbit,
+    ):
+        start: Instant = Instant.date_time(DateTime(2018, 1, 1, 0, 0, 0), Scale.UTC)
+        interval: Interval = Interval.closed(start, start + Duration.minutes(10.0))
+
+        tabulated_orbit = Orbit(
+            TabulatedOrbitModel(
+                states=orbit.get_states_at(
+                    interval.generate_grid(Duration.seconds(10.0))
+                ),
+                initial_revolution_number=1,
+                interpolation_type=Interpolator.Type.BarycentricRational,
+            ),
+            orbit.get_celestial_object(),
+        )
+
+        nadir = Nadir(tabulated_orbit)
+
+        assert nadir.get_continuous_interval_at(start) == interval
+        assert nadir.calculate_state_at(interval.get_end()) is not None

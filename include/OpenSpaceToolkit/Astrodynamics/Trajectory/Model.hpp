@@ -3,9 +3,12 @@
 #ifndef __OpenSpaceToolkit_Astrodynamics_Trajectory_Model__
 #define __OpenSpaceToolkit_Astrodynamics_Trajectory_Model__
 
+#include <optional>
+
 #include <OpenSpaceToolkit/Core/Container/Array.hpp>
 
 #include <OpenSpaceToolkit/Physics/Time/Instant.hpp>
+#include <OpenSpaceToolkit/Physics/Time/Interval.hpp>
 
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/State.hpp>
 
@@ -19,6 +22,7 @@ namespace trajectory
 using ostk::core::container::Array;
 
 using ostk::physics::time::Instant;
+using ostk::physics::time::Interval;
 
 using ostk::astrodynamics::trajectory::State;
 
@@ -83,6 +87,22 @@ class Model
 
         return *modelPtr;
     }
+
+    /// @brief Get the continuous interval around a given instant.
+    ///
+    /// @details This is the time interval around the instant over which the state varies continuously with time: it
+    /// stops at the bounds of the model (e.g. for tabulated models), and at the seams between the arcs it is made of,
+    /// if any. It is meant to place the samples of a finite difference, which should not reach beyond it.
+    ///
+    /// The model is not defined at the instant if the returned interval does not contain it: calculating the state then
+    /// throws.
+    ///
+    /// @note As this class is a virtual base, it cannot have any data member: that would move it away from the start of
+    /// the derived objects, which the Python bindings (nanobind) do not support.
+    ///
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant, or std::nullopt if no bound applies.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const;
 
     /// @brief Calculate state at a given instant.
     ///

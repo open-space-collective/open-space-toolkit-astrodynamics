@@ -234,6 +234,18 @@ class Composite : public trajectory::orbit::Model
     /// @return The states at the given instants, in the same order, expressed in the output frame.
     virtual Array<State> calculateStatesAt(const Array<Instant>& anInstantArray) const override;
 
+    /// @brief Get the continuous interval around a given instant: that over which the same arc models are used.
+    ///
+    /// @details The seams between arcs, the bounds of overlaps and those of gaps are never crossed, nor are the bounds
+    /// of the continuous intervals of the arc models themselves. If the instant is the only one at which its arc models
+    /// are used together (e.g. the instant shared by two contiguous closed intervals), the interval is reduced to it.
+    /// If extrapolation is allowed, the interval extends 100 years before the first arc, or after the last one.
+    ///
+    /// @param anInstant An instant.
+    /// @return The continuous interval around the instant. The model is not defined at the instant if it does not
+    /// contain it: the interval is then that of the closest arc.
+    virtual std::optional<Interval> getContinuousIntervalAt(const Instant& anInstant) const override;
+
     /// @brief Print the composite orbit model to an output stream.
     ///
     /// @param anOutputStream An output stream.

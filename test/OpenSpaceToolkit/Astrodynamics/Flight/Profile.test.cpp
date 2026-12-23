@@ -31,9 +31,17 @@
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Flight/Profile/Model/Transform.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Nadir.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Model/Tabulated.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Composite.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler.hpp>
 #include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Kepler/COE.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/SGP4.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/SGP4/TLE.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/Orbit/Model/Tabulated.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianPosition.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Trajectory/State/CoordinateSubset/CartesianVelocity.hpp>
+#include <OpenSpaceToolkit/Astrodynamics/Utility/FiniteDifference.hpp>
 
 #include <Global.test.hpp>
 
@@ -43,6 +51,7 @@ using ostk::core::container::Pair;
 using ostk::core::container::Table;
 using ostk::core::filesystem::File;
 using ostk::core::filesystem::Path;
+using ostk::core::type::Index;
 using ostk::core::type::Shared;
 using ostk::core::type::String;
 
@@ -78,9 +87,19 @@ using ostk::astrodynamics::flight::profile::model::Transform;
 using ostk::astrodynamics::Trajectory;
 using ostk::astrodynamics::trajectory::model::Nadir;
 using ostk::astrodynamics::trajectory::Orbit;
+using ostk::astrodynamics::trajectory::orbit::model::Composite;
 using ostk::astrodynamics::trajectory::orbit::model::Kepler;
 using ostk::astrodynamics::trajectory::orbit::model::kepler::COE;
+using ostk::astrodynamics::trajectory::orbit::model::SGP4;
+using ostk::astrodynamics::trajectory::orbit::model::sgp4::TLE;
+using OrbitModel = ostk::astrodynamics::trajectory::orbit::Model;
+using TabulatedOrbitModel = ostk::astrodynamics::trajectory::orbit::model::Tabulated;
+using TabulatedTrajectoryModel = ostk::astrodynamics::trajectory::model::Tabulated;
 using ostk::astrodynamics::trajectory::State;
+using ostk::astrodynamics::trajectory::state::CoordinateSubset;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianPosition;
+using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianVelocity;
+using ostk::astrodynamics::utility::ComputeRotationVector;
 
 class OpenSpaceToolkit_Astrodynamics_Flight_Profile : public ::testing::Test
 {
@@ -1183,6 +1202,9 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, CustomPointing)
                 calculatedState.getVelocity().getCoordinates(), expectedState.getVelocity().getCoordinates(), 1e-6
             );
             EXPECT_TRUE(calculatedState.getAttitude().isNear(expectedState.getAttitude(), Angle::Arcseconds(1e-12)));
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                calculatedState.getAngularVelocity(), expectedState.getAngularVelocity(), 1e-10
+            );
         }
     }
 }
@@ -1268,6 +1290,1151 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, AlignedAndConstrainedPoint
 
         EXPECT_NEAR(
             Angle::Between(clockingAxisInECI, velocityECIDirection).inDegrees(), angularClockingOffset.inDegrees(), 1e-6
+        );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile, CustomPointing_AngularVelocity)
+{
+    const Instant epoch = Instant::J2000();
+
+    const Shared<Earth> earthSPtr = std::make_shared<Earth>(Earth::Default());
+
+    // Unperturbed circular orbit: the nadir-pointing body frame rotates uniformly at the mean motion, about the
+    // orbital momentum direction.
+    const Length altitude = Length::Kilometers(500.0);
+
+    const Orbit orbit = Orbit::Circular(epoch, altitude, Angle::Degrees(45.0), earthSPtr);
+
+    const double semiMajorAxis_m = (earthSPtr->getEquatorialRadius() + altitude).inMeters();
+    const double gravitationalParameter_SI = earthSPtr->getGravitationalParameter().in(
+        Derived::Unit::GravitationalParameter(Length::Unit::Meter, ostk::physics::unit::Time::Unit::Second)
+    );
+    const double meanMotion_radps = std::sqrt(gravitationalParameter_SI / std::pow(semiMajorAxis_m, 3));
+
+    // +Z towards nadir, +X along the velocity: +Y is then opposite to the orbital momentum
+    const Shared<const Profile::PointingTarget> nadirTargetSPtr =
+        std::make_shared<Profile::PointingTarget>(Profile::PointingTarget::Type::GeocentricNadir, Vector3d::Z());
+    const Shared<const Profile::PointingTarget> velocityTargetSPtr =
+        std::make_shared<Profile::PointingTarget>(Profile::PointingTarget::Type::VelocityECI, Vector3d::X());
+
+    const Vector3d w_B_GCRF_in_B_expected = {0.0, -meanMotion_radps, 0.0};
+
+    const Array<Instant> instants =
+        Interval::Closed(epoch, epoch + Duration::Hours(1.0)).generateGrid(Duration::Minutes(5.0));
+
+    // Nadir pointing on an analytical orbit: central difference against the analytical angular velocity
+    {
+        const Profile profile = Profile::AlignedAndConstrainedPointing(orbit, nadirTargetSPtr, velocityTargetSPtr);
+
+        EXPECT_EQ(profile.getModel().getContinuousIntervalAt(epoch), std::nullopt);
+
+        for (const auto& instant : instants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), w_B_GCRF_in_B_expected, 1e-13);
+        }
+    }
+
+    // Custom orientation generator spinning at a constant rate about a fixed body axis
+    {
+        const Vector3d spinAxis = Vector3d(1.0, 2.0, 3.0).normalized();
+        const double spinRate_radps = 0.01;
+
+        const Quaternion q_B0_GCRF = Quaternion::RotationVector(RotationVector::X(Angle::Degrees(30.0)));
+
+        const auto orientationGenerator = [epoch, spinAxis, spinRate_radps, q_B0_GCRF](const State& aState
+                                          ) -> Quaternion
+        {
+            const double elapsedTime_s = (aState.getInstant() - epoch).inSeconds();
+
+            return Quaternion::RotationVector(RotationVector(spinAxis, Angle::Radians(spinRate_radps * elapsedTime_s))
+                   ) *
+                   q_B0_GCRF;
+        };
+
+        const Profile profile = Profile::CustomPointing(orbit, orientationGenerator);
+
+        for (const auto& instant : instants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), spinAxis * spinRate_radps, 1e-12);
+        }
+    }
+
+    // Constant orientation: zero angular velocity
+    {
+        const Quaternion q_B_GCRF = Quaternion::RotationVector(RotationVector::Z(Angle::Degrees(45.0)));
+
+        const Profile profile = Profile::CustomPointing(
+            orbit,
+            [q_B_GCRF](const State&) -> Quaternion
+            {
+                return q_B_GCRF;
+            }
+        );
+
+        for (const auto& instant : instants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), Vector3d::Zero(), 1e-15);
+        }
+    }
+
+    // Tabulated orbit: one-sided differences at the bounds, central difference elsewhere
+    {
+        const Interval tabulatedInterval = Interval::Closed(epoch, epoch + Duration::Minutes(10.0));
+
+        const Array<State> tabulatedStates = orbit.getStatesAt(tabulatedInterval.generateGrid(Duration::Seconds(10.0)));
+
+        const Orbit tabulatedOrbit = {
+            TabulatedOrbitModel(tabulatedStates, Interpolator::Type::BarycentricRational), earthSPtr
+        };
+
+        const Profile profile =
+            Profile::AlignedAndConstrainedPointing(tabulatedOrbit, nadirTargetSPtr, velocityTargetSPtr);
+
+        EXPECT_EQ(profile.getModel().getContinuousIntervalAt(tabulatedInterval.getCenter()), tabulatedInterval);
+
+        const Array<Instant> tabulatedInstants = {
+            tabulatedInterval.getStart(),                            // Forward difference
+            tabulatedInterval.getStart() + Duration::Seconds(0.05),  // Forward difference (within one step)
+            tabulatedInterval.getStart() + Duration::Minutes(5.0),   // Central difference
+            tabulatedInterval.getEnd() - Duration::Seconds(0.05),    // Backward difference (within one step)
+            tabulatedInterval.getEnd(),                              // Backward difference
+        };
+
+        for (const auto& instant : tabulatedInstants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), w_B_GCRF_in_B_expected, 1e-9);
+        }
+
+        // Outside of the tabulated interval, the profile itself is undefined
+
+        EXPECT_THROW(
+            profile.getStateAt(tabulatedInterval.getStart() - Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+        EXPECT_THROW(
+            profile.getStateAt(tabulatedInterval.getEnd() + Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+    }
+
+    // Tabulated target trajectory, defined over a narrower interval than the orbit: the one-sided differences are
+    // taken at the bounds of the target trajectory
+    {
+        const Interval targetInterval =
+            Interval::Closed(epoch + Duration::Minutes(2.0), epoch + Duration::Minutes(8.0));
+
+        // Pointing at the center of the Earth is equivalent to geocentric nadir pointing
+        const Trajectory earthCenterTrajectory = Trajectory::Position(Position::Meters({0.0, 0.0, 0.0}, Frame::ITRF()));
+
+        const Trajectory tabulatedEarthCenterTrajectory = {TabulatedTrajectoryModel(
+            earthCenterTrajectory.getStatesAt(targetInterval.generateGrid(Duration::Minutes(1.0))),
+            Interpolator::Type::Linear
+        )};
+
+        const Shared<const Profile::PointingTarget> earthCenterTargetSPtr =
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(tabulatedEarthCenterTrajectory, Vector3d::Z())
+            );
+
+        const Profile profile =
+            Profile::AlignedAndConstrainedPointing(orbit, earthCenterTargetSPtr, velocityTargetSPtr);
+
+        EXPECT_EQ(profile.getModel().getContinuousIntervalAt(targetInterval.getCenter()), targetInterval);
+
+        const Array<Instant> targetInstants = {
+            targetInterval.getStart(),                            // Forward difference
+            targetInterval.getStart() + Duration::Seconds(0.05),  // Forward difference (within one step)
+            targetInterval.getStart() + Duration::Minutes(3.0),   // Central difference
+            targetInterval.getEnd() - Duration::Seconds(0.05),    // Backward difference (within one step)
+            targetInterval.getEnd(),                              // Backward difference
+        };
+
+        for (const auto& instant : targetInstants)
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), w_B_GCRF_in_B_expected, 1e-12);
+        }
+
+        // Outside of the target interval, the profile is undefined even though the orbit is defined
+
+        EXPECT_THROW(
+            profile.getStateAt(targetInterval.getStart() - Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+        EXPECT_THROW(
+            profile.getStateAt(targetInterval.getEnd() + Duration::Seconds(1.0)), ostk::core::error::RuntimeError
+        );
+
+        // The profile can be constructed even if the orbit and the target trajectory are not defined over a common
+        // interval: their own errors are raised when it is evaluated
+
+        const Orbit disjointTabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit.getStatesAt(Interval::Closed(epoch + Duration::Minutes(10.0), epoch + Duration::Minutes(20.0))
+                                      .generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            earthSPtr
+        };
+
+        const Profile disjointProfile =
+            Profile::AlignedAndConstrainedPointing(disjointTabulatedOrbit, earthCenterTargetSPtr, velocityTargetSPtr);
+
+        for (const Instant& instant :
+             {epoch + Duration::Minutes(5.0), epoch + Duration::Minutes(9.0), epoch + Duration::Minutes(15.0)})
+        {
+            EXPECT_THROW(disjointProfile.getStateAt(instant), ostk::core::error::RuntimeError);
+            EXPECT_THROW(disjointProfile.getAngularAccelerationAt(instant), ostk::core::error::RuntimeError);
+        }
+    }
+
+    // Nadir target trajectory of a tabulated orbit: defined up to the bounds of the orbit
+    {
+        const Interval tabulatedInterval = Interval::Closed(epoch, epoch + Duration::Minutes(10.0));
+
+        const Orbit tabulatedOrbit = {
+            TabulatedOrbitModel(
+                orbit.getStatesAt(tabulatedInterval.generateGrid(Duration::Seconds(10.0))),
+                Interpolator::Type::BarycentricRational
+            ),
+            earthSPtr
+        };
+
+        const Trajectory tabulatedNadirTrajectory = {Nadir(tabulatedOrbit)};
+        const Trajectory nadirTrajectory = {Nadir(orbit)};
+
+        const Profile tabulatedProfile = Profile::AlignedAndConstrainedPointing(
+            tabulatedOrbit,
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(tabulatedNadirTrajectory, Vector3d::Z())
+            ),
+            velocityTargetSPtr
+        );
+        const Profile profile = Profile::AlignedAndConstrainedPointing(
+            orbit,
+            std::make_shared<Profile::TrajectoryPointingTarget>(
+                Profile::TrajectoryPointingTarget::TargetPosition(nadirTrajectory, Vector3d::Z())
+            ),
+            velocityTargetSPtr
+        );
+
+        EXPECT_EQ(
+            tabulatedProfile.getModel().getContinuousIntervalAt(tabulatedInterval.getCenter()), tabulatedInterval
+        );
+
+        const Array<Instant> tabulatedInstants = {
+            tabulatedInterval.getStart(),                           // Forward difference
+            tabulatedInterval.getStart() + Duration::Minutes(5.0),  // Central difference
+            tabulatedInterval.getEnd(),                             // Backward difference
+        };
+
+        for (const auto& instant : tabulatedInstants)
+        {
+            const State state = tabulatedProfile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getAngularVelocity(), profile.getStateAt(instant).getAngularVelocity(), 1e-9
+            );
+        }
+    }
+
+    // Errors raised when evaluating the orientation are propagated, rather than marking a bound of the finite
+    // difference
+    {
+        const Instant failureInstant = epoch + Duration::Minutes(5.0);
+
+        const Quaternion q_B_GCRF = Quaternion::RotationVector(RotationVector::Z(Angle::Degrees(45.0)));
+
+        const Profile profile = Profile::CustomPointing(
+            orbit,
+            [failureInstant, q_B_GCRF](const State& aState) -> Quaternion
+            {
+                if (aState.getInstant() > failureInstant)
+                {
+                    throw ostk::core::error::runtime::Wrong("Instant");
+                }
+
+                return q_B_GCRF;
+            }
+        );
+
+        EXPECT_NO_THROW(profile.getStateAt(failureInstant - Duration::Seconds(1.0)));
+
+        // The forward probe lies beyond the failure instant
+        EXPECT_THROW(profile.getStateAt(failureInstant), ostk::core::error::runtime::Wrong);
+    }
+}
+
+/// Tracking of a ground target, from a low Earth orbit that passes next to it 5 minutes after the epoch: unlike nadir
+/// pointing on a circular orbit, neither its angular velocity (up to 1.5e-2 rad/s) nor its angular acceleration (up to
+/// 1.3e-4 rad/s^2) are constant.
+class OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates : public ::testing::Test
+{
+   protected:
+    struct Rates
+    {
+        Vector3d angularVelocity;
+        Vector3d angularAcceleration;
+    };
+
+    using Arcs = Array<Pair<Shared<const OrbitModel>, Interval>>;
+
+    static Shared<const Kepler> GenerateKeplerModel(
+        const Instant& anEpoch,
+        const Angle& aTrueAnomaly = Angle::Zero(),
+        const Length& aSemiMajorAxis = Length::Kilometers(6878.137),
+        const double& anEccentricity = 0.001
+    )
+    {
+        return std::make_shared<const Kepler>(Kepler(
+            COE(aSemiMajorAxis,
+                anEccentricity,
+                Angle::Degrees(97.4),
+                Angle::Degrees(10.0),
+                Angle::Degrees(30.0),
+                aTrueAnomaly),
+            anEpoch,
+            EarthGravitationalModel::EGM2008.gravitationalParameter_,
+            EarthGravitationalModel::EGM2008.equatorialRadius_,
+            EarthGravitationalModel::EGM2008.J2_,
+            EarthGravitationalModel::EGM2008.J4_,
+            Kepler::PerturbationType::None
+        ));
+    }
+
+    /// Ground target that is next to the ground track of an orbit at a given instant
+    static Shared<const Profile::PointingTarget> GenerateGroundTarget(
+        const Orbit& anOrbit, const Instant& anInstant, const Shared<const Earth>& anEarthSPtr
+    )
+    {
+        const LLA subsatelliteLLA = LLA::FromPosition(
+            anOrbit.getStateAt(anInstant).getPosition().inFrame(Frame::ITRF(), anInstant), anEarthSPtr
+        );
+
+        const LLA targetLLA = {
+            subsatelliteLLA.getLatitude(),
+            subsatelliteLLA.getLongitude() + Angle::Degrees(2.0),
+            Length::Meters(0.0),
+        };
+
+        const Trajectory targetTrajectory = Trajectory::Position(Position::Meters(
+            targetLLA.toCartesian(anEarthSPtr->getEquatorialRadius(), anEarthSPtr->getFlattening()), Frame::ITRF()
+        ));
+
+        return std::make_shared<Profile::TrajectoryPointingTarget>(
+            Profile::TrajectoryPointingTarget::TargetPosition(targetTrajectory, Vector3d::Z())
+        );
+    }
+
+    Instant instantAt(const double& aDuration_s) const
+    {
+        return epoch_ + Duration::Seconds(aDuration_s);
+    }
+
+    Orbit generateCompositeOrbit(const Arcs& anArcArray, const bool& allowExtrapolation = false) const
+    {
+        return {
+            Composite(anArcArray, {CartesianPosition::Default(), CartesianVelocity::Default()}, allowExtrapolation),
+            earthSPtr_,
+        };
+    }
+
+    Profile generateTrackingProfile(const Orbit& anOrbit) const
+    {
+        return Profile::AlignedAndConstrainedPointing(anOrbit, targetSPtr_, velocityTargetSPtr_);
+    }
+
+    /// Eighth-order central differences of the attitude, on an orbit without bounds. Changing their step from 1 to 2
+    /// seconds changes them by less than 4e-10 rad/s and 7e-10 rad/s^2.
+    Rates calculateReferenceRatesAt(
+        const Orbit& anOrbit, const Instant& anInstant, const Shared<const Profile::PointingTarget>& aTargetSPtr
+    ) const
+    {
+        const auto orientationGenerator =
+            Profile::AlignAndConstrainGenerator(earthSPtr_, aTargetSPtr, velocityTargetSPtr_);
+
+        const auto orientationAt = [&](const int& aStepCount) -> Quaternion
+        {
+            return orientationGenerator(
+                anOrbit.getStateAt(anInstant + Duration::Seconds(1.0) * double(aStepCount)).inFrame(Frame::GCRF())
+            );
+        };
+
+        const Array<double> firstDerivativeCoefficients = {4.0 / 5.0, -1.0 / 5.0, 4.0 / 105.0, -1.0 / 280.0};
+        const Array<double> secondDerivativeCoefficients = {8.0 / 5.0, -1.0 / 5.0, 8.0 / 315.0, -1.0 / 560.0};
+
+        const Quaternion orientation = orientationAt(0);
+
+        Rates rates = {Vector3d::Zero(), Vector3d::Zero()};
+
+        for (int stepCount = 1; stepCount <= 4; ++stepCount)
+        {
+            const Vector3d nextRotation = ComputeRotationVector(orientationAt(stepCount), orientation);
+            const Vector3d previousRotation = ComputeRotationVector(orientationAt(-stepCount), orientation);
+
+            rates.angularVelocity += firstDerivativeCoefficients[stepCount - 1] * (nextRotation - previousRotation);
+            rates.angularAcceleration +=
+                secondDerivativeCoefficients[stepCount - 1] * (nextRotation + previousRotation);
+        }
+
+        return rates;
+    }
+
+    Rates calculateReferenceRatesAt(const Orbit& anOrbit, const Instant& anInstant) const
+    {
+        return this->calculateReferenceRatesAt(anOrbit, anInstant, targetSPtr_);
+    }
+
+    static void ExpectRates(
+        const Profile& aProfile,
+        const Instant& anInstant,
+        const Rates& aReferenceRates,
+        const double& anAngularVelocityTolerance,
+        const double& anAngularAccelerationTolerance
+    )
+    {
+        SCOPED_TRACE(anInstant.toString());
+
+        EXPECT_LT(
+            (aProfile.getStateAt(anInstant).getAngularVelocity() - aReferenceRates.angularVelocity).norm(),
+            anAngularVelocityTolerance
+        );
+        EXPECT_LT(
+            (aProfile.getAngularAccelerationAt(anInstant) - aReferenceRates.angularAcceleration).norm(),
+            anAngularAccelerationTolerance
+        );
+    }
+
+    const Instant epoch_ = Instant::DateTime(DateTime(2024, 1, 1, 0, 0, 0), Scale::UTC);
+
+    const Shared<const Earth> earthSPtr_ = std::make_shared<Earth>(Earth::Default());
+
+    const Shared<const Kepler> keplerModelSPtr_ = GenerateKeplerModel(epoch_);
+    const Orbit orbit_ = {*keplerModelSPtr_, earthSPtr_};
+
+    // Same orbit, 1 km ahead: the angular velocity differs by 3.3e-6 rad/s at the closest approach to the target
+    const Shared<const Kepler> aheadKeplerModelSPtr_ = GenerateKeplerModel(epoch_, Angle::Radians(1000.0 / 6878137.0));
+    const Orbit aheadOrbit_ = {*aheadKeplerModelSPtr_, earthSPtr_};
+
+    const Shared<const Profile::PointingTarget> velocityTargetSPtr_ =
+        std::make_shared<Profile::PointingTarget>(Profile::PointingTarget::Type::VelocityECI, Vector3d::X());
+
+    const Shared<const Profile::PointingTarget> targetSPtr_ =
+        GenerateGroundTarget(orbit_, epoch_ + Duration::Seconds(300.0), earthSPtr_);
+};
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, BoundedOrbit)
+{
+    // Measured maximum errors over the pass: 9.4e-9 rad/s and 8.7e-9 rad/s^2 inside, 1.1e-8 rad/s and 1.9e-7 rad/s^2 at
+    // the bounds, 6.6e-8 rad/s^2 between one and two steps away from them
+
+    const double angularVelocityTolerance = 1.5e-8;
+    const double angularAccelerationTolerance = 1.2e-8;
+    const double boundAngularAccelerationTolerance = 2.5e-7;
+
+    double maximumAngularVelocity = 0.0;
+    double maximumAngularAcceleration = 0.0;
+
+    for (const Interval::Type& intervalType : {Interval::Type::Closed, Interval::Type::Open})
+    {
+        // Closest instants to the bounds
+        const Duration margin = (intervalType == Interval::Type::Open) ? Duration::Nanoseconds(1.0) : Duration::Zero();
+
+        for (double start_s = 200.0; start_s < 400.0; start_s += 20.0)
+        {
+            const Instant start = instantAt(start_s);
+            const Instant end = instantAt(start_s + 20.0);
+
+            const Orbit boundedOrbit = generateCompositeOrbit({{keplerModelSPtr_, Interval(start, end, intervalType)}});
+
+            const Profile profile = generateTrackingProfile(boundedOrbit);
+
+            // Inside: central differences
+            for (const Instant& instant : {
+                     start + Duration::Seconds(0.25),
+                     start + Duration::Seconds(10.0),
+                     end - Duration::Seconds(0.25),
+                 })
+            {
+                const Rates referenceRates = calculateReferenceRatesAt(orbit_, instant);
+
+                ExpectRates(profile, instant, referenceRates, angularVelocityTolerance, angularAccelerationTolerance);
+
+                maximumAngularVelocity = std::max(maximumAngularVelocity, referenceRates.angularVelocity.norm());
+                maximumAngularAcceleration =
+                    std::max(maximumAngularAcceleration, referenceRates.angularAcceleration.norm());
+            }
+
+            // At both bounds, and part-way into the stencil
+            for (const Duration& offset :
+                 {margin,
+                  Duration::Seconds(0.05),
+                  Duration::Seconds(0.1),
+                  Duration::Seconds(0.15),
+                  Duration::Seconds(0.2)})
+            {
+                for (const Instant& instant : {start + offset, end - offset})
+                {
+                    ExpectRates(
+                        profile,
+                        instant,
+                        calculateReferenceRatesAt(orbit_, instant),
+                        angularVelocityTolerance,
+                        boundAngularAccelerationTolerance
+                    );
+                }
+            }
+
+            // Outside, the error is that of the orbit
+
+            for (const Instant& instant : {start - Duration::Nanoseconds(1.0), end + Duration::Nanoseconds(1.0)})
+            {
+                EXPECT_THROW(profile.getStateAt(instant), ostk::core::error::RuntimeError);
+                EXPECT_THROW(profile.getAngularAccelerationAt(instant), ostk::core::error::RuntimeError);
+            }
+        }
+    }
+
+    EXPECT_GT(maximumAngularVelocity, 1e-2);
+    EXPECT_GT(maximumAngularAcceleration, 1e-4);
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, CompositeOrbit)
+{
+    // Same tolerances as for a bounded orbit (measured: 1.2e-8 rad/s and 1.9e-7 rad/s^2). Reaching across a seam would
+    // be at least 1e-3 rad/s off, as the position jumps by 1 km.
+
+    const double angularVelocityTolerance = 1.5e-8;
+    const double angularAccelerationTolerance = 2.5e-7;
+
+    const Instant start = instantAt(200.0);
+    const Instant seam = instantAt(300.0);
+    const Instant end = instantAt(400.0);
+
+    const auto expectRates = [&](const Profile& aProfile, const Orbit& aReferenceOrbit, const Array<Instant>& instants)
+    {
+        for (const Instant& instant : instants)
+        {
+            ExpectRates(
+                aProfile,
+                instant,
+                calculateReferenceRatesAt(aReferenceOrbit, instant),
+                angularVelocityTolerance,
+                angularAccelerationTolerance
+            );
+        }
+    };
+
+    const Array<Instant> instantsBeforeSeam = {
+        start,
+        start + Duration::Seconds(0.05),
+        instantAt(250.0),
+        seam - Duration::Seconds(0.15),
+        seam - Duration::Seconds(0.05),
+        seam - Duration::Nanoseconds(1.0),
+    };
+    const Array<Instant> instantsAfterSeam = {
+        seam + Duration::Nanoseconds(1.0),
+        seam + Duration::Seconds(0.05),
+        seam + Duration::Seconds(0.15),
+        instantAt(350.0),
+        end - Duration::Seconds(0.05),
+        end,
+    };
+
+    // The seam belongs to the second arc
+    {
+        const Profile profile = generateTrackingProfile(generateCompositeOrbit({
+            {keplerModelSPtr_, Interval::HalfOpenRight(start, seam)},
+            {aheadKeplerModelSPtr_, Interval::Closed(seam, end)},
+        }));
+
+        expectRates(profile, orbit_, instantsBeforeSeam);
+        expectRates(profile, aheadOrbit_, instantsAfterSeam);
+        expectRates(profile, aheadOrbit_, {seam});
+    }
+
+    // The seam belongs to both arcs, whose states are averaged there and only there: the rates are those of the second
+    // arc
+    {
+        const Profile profile = generateTrackingProfile(generateCompositeOrbit({
+            {keplerModelSPtr_, Interval::Closed(start, seam)},
+            {aheadKeplerModelSPtr_, Interval::Closed(seam, end)},
+        }));
+
+        expectRates(profile, orbit_, instantsBeforeSeam);
+        expectRates(profile, aheadOrbit_, instantsAfterSeam);
+        expectRates(profile, aheadOrbit_, {seam});
+    }
+
+    // Overlapping arcs, whose states are averaged: the rates are in between
+    {
+        const Profile profile = generateTrackingProfile(generateCompositeOrbit({
+            {keplerModelSPtr_, Interval::Closed(start, seam + Duration::Seconds(1.0))},
+            {aheadKeplerModelSPtr_, Interval::Closed(seam - Duration::Seconds(1.0), end)},
+        }));
+
+        expectRates(profile, orbit_, {start, seam - Duration::Seconds(1.0) - Duration::Nanoseconds(1.0)});
+        expectRates(profile, aheadOrbit_, {seam + Duration::Seconds(1.0) + Duration::Nanoseconds(1.0), end});
+
+        for (const Instant& instant : {seam - Duration::Seconds(1.0), seam, seam + Duration::Seconds(1.0)})
+        {
+            const Rates rates = calculateReferenceRatesAt(orbit_, instant);
+            const Rates aheadRates = calculateReferenceRatesAt(aheadOrbit_, instant);
+
+            const Rates averageRates = {
+                (rates.angularVelocity + aheadRates.angularVelocity) / 2.0,
+                (rates.angularAcceleration + aheadRates.angularAcceleration) / 2.0,
+            };
+
+            ExpectRates(profile, instant, averageRates, angularVelocityTolerance, angularAccelerationTolerance);
+        }
+    }
+
+    // Extrapolation: the bounds of the arcs are not those of the orbit
+    {
+        const Profile profile = generateTrackingProfile(
+            generateCompositeOrbit({{keplerModelSPtr_, Interval::Closed(instantAt(280.0), instantAt(320.0))}}, true)
+        );
+
+        expectRates(profile, orbit_, {start, instantAt(280.0), seam, instantAt(320.0), end});
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, SGP4Orbit)
+{
+    const TLE tle = {
+        "1 25544U 98067A   18231.17878740  .00000187  00000-0  10196-4 0  9994",
+        "2 25544  51.6447  64.7824 0005971  73.1467  36.4366 15.53848234128316",
+    };
+    TLE nextTle = tle;
+    nextTle.setEpoch(tle.getEpoch() + Duration::Days(1.0));
+
+    const Orbit orbit = {SGP4(tle, Frame::GCRF()), earthSPtr_};
+    const Orbit nextOrbit = {SGP4(nextTle, Frame::GCRF()), earthSPtr_};
+
+    // The TLE is the same half a day later: there is a jump of thousands of kilometers at the seam
+    const Instant start = tle.getEpoch() - Duration::Seconds(1.0);
+    const Instant seam = tle.getEpoch() + Duration::Hours(12.0);
+    const Instant end = nextTle.getEpoch() + Duration::Seconds(1.0);
+
+    const auto expectRates = [&](const Array<Pair<TLE, Interval>>& aTleIntervalArray,
+                                 const Orbit& aReferenceOrbit,
+                                 const Array<Instant>& instants)
+    {
+        for (const Instant& instant : instants)
+        {
+            // Target next to the ground track, for the rates to be significant wherever they are evaluated
+            const Shared<const Profile::PointingTarget> targetSPtr =
+                GenerateGroundTarget(aReferenceOrbit, instant + Duration::Seconds(20.0), earthSPtr_);
+
+            const Rates referenceRates = calculateReferenceRatesAt(aReferenceOrbit, instant, targetSPtr);
+
+            EXPECT_GT(referenceRates.angularVelocity.norm(), 1e-2);
+
+            const Profile profile = Profile::AlignedAndConstrainedPointing(
+                {SGP4(aTleIntervalArray, Frame::GCRF()), earthSPtr_}, targetSPtr, velocityTargetSPtr_
+            );
+
+            // Measured maximum errors: 1.9e-9 rad/s and 4.8e-8 rad/s^2
+            ExpectRates(profile, instant, referenceRates, 3e-9, 7e-8);
+        }
+    };
+
+    // The seam belongs to the second TLE
+    {
+        const Array<Pair<TLE, Interval>> tleIntervals = {
+            {tle, Interval::HalfOpenRight(start, seam)},
+            {nextTle, Interval::Closed(seam, end)},
+        };
+
+        expectRates(
+            tleIntervals,
+            orbit,
+            {start, start + Duration::Seconds(0.05), seam - Duration::Seconds(0.05), seam - Duration::Nanoseconds(1.0)}
+        );
+        expectRates(
+            tleIntervals, nextOrbit, {seam, seam + Duration::Seconds(0.05), end - Duration::Seconds(0.05), end}
+        );
+    }
+
+    // The seam belongs to both TLEs: the first one is used
+    {
+        const Array<Pair<TLE, Interval>> tleIntervals = {
+            {tle, Interval::Closed(start, seam)},
+            {nextTle, Interval::Closed(seam, end)},
+        };
+
+        expectRates(tleIntervals, orbit, {start, seam - Duration::Seconds(0.05), seam});
+        expectRates(tleIntervals, nextOrbit, {seam + Duration::Nanoseconds(1.0), seam + Duration::Seconds(0.05), end});
+    }
+
+    // The TLE that is used at an instant that belongs to both depends on the previous evaluation, but the samples are
+    // all from the same one
+    for (const Duration& halfOverlap : {Duration::Zero(), Duration::Seconds(30.0)})
+    {
+        const Orbit overlappingOrbit = {
+            SGP4(
+                Array<Pair<TLE, Interval>> {
+                    {tle, Interval::Closed(start, seam + halfOverlap)},
+                    {nextTle, Interval::Closed(seam - halfOverlap, end)},
+                },
+                Frame::GCRF()
+            ),
+            earthSPtr_,
+        };
+
+        const Array<Profile> profiles = {
+            Profile::AlignedAndConstrainedPointing(
+                overlappingOrbit,
+                std::make_shared<Profile::PointingTarget>(
+                    Profile::PointingTarget::Type::GeocentricNadir, Vector3d::Z()
+                ),
+                velocityTargetSPtr_
+            ),
+            Profile::ConstantLocalOrbitalFramePointing(overlappingOrbit, Orbit::FrameType::VVLH),
+        };
+
+        for (const Profile& profile : profiles)
+        {
+            for (const Instant& previousInstant : {start, end})
+            {
+                for (const Duration& offset : {
+                         -halfOverlap - Duration::Seconds(0.05),
+                         -halfOverlap,
+                         -halfOverlap + Duration::Seconds(0.05),
+                         halfOverlap - Duration::Seconds(0.05),
+                         halfOverlap,
+                         halfOverlap + Duration::Seconds(0.05),
+                     })
+                {
+                    profile.getStateAt(previousInstant);
+
+                    // Near-circular orbit: 1.1e-3 rad/s, and less than 1e-8 rad/s^2. Reaching across the seam would be
+                    // 1e-4 rad/s^2 off.
+                    EXPECT_LT(profile.getAngularAccelerationAt(seam + offset).norm(), 1.5e-8);
+
+                    profile.getStateAt(previousInstant);
+
+                    EXPECT_NEAR(profile.getStateAt(seam + offset).getAngularVelocity().norm(), 1.13e-3, 1e-5);
+                }
+            }
+        }
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, TabulatedOrbitAndTarget)
+{
+    const Interval interval = Interval::Closed(instantAt(280.0), instantAt(340.0));
+    const Array<Instant> grid = interval.generateGrid(Duration::Seconds(1.0));
+
+    const Shared<const Profile::TrajectoryPointingTarget> trajectoryTargetSPtr =
+        std::static_pointer_cast<const Profile::TrajectoryPointingTarget>(targetSPtr_);
+
+    for (const Interpolator::Type& interpolationType : {
+             Interpolator::Type::BarycentricRational,
+             Interpolator::Type::CubicSpline,
+             Interpolator::Type::QuinticSpline,
+         })
+    {
+        const Orbit tabulatedOrbit = {TabulatedOrbitModel(orbit_.getStatesAt(grid), interpolationType), earthSPtr_};
+
+        const Trajectory tabulatedTargetTrajectory = {
+            TabulatedTrajectoryModel(trajectoryTargetSPtr->trajectory.getStatesAt(grid), interpolationType)
+        };
+
+        const Array<Profile> profiles = {
+            generateTrackingProfile(tabulatedOrbit),
+            Profile::AlignedAndConstrainedPointing(
+                orbit_,
+                std::make_shared<Profile::TrajectoryPointingTarget>(
+                    Profile::TrajectoryPointingTarget::TargetPosition(tabulatedTargetTrajectory, Vector3d::Z())
+                ),
+                velocityTargetSPtr_
+            ),
+        };
+
+        for (const Profile& profile : profiles)
+        {
+            for (const Instant& instant :
+                 {interval.getStart(),
+                  interval.getStart() + Duration::Seconds(0.05),
+                  interval.getCenter(),
+                  interval.getEnd() - Duration::Seconds(0.05),
+                  interval.getEnd()})
+            {
+                // Measured maximum errors: 7.2e-9 rad/s and 1.1e-7 rad/s^2
+                ExpectRates(profile, instant, calculateReferenceRatesAt(orbit_, instant), 1e-8, 1.5e-7);
+            }
+        }
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, TabulatedPointingTarget)
+{
+    // Direction that rotates at a constant rate about Z, tabulated every 10 seconds
+    const double rate_radps = 5e-3;
+    const Vector3d w_B_GCRF_in_B_expected = {rate_radps, 0.0, 0.0};
+
+    Array<Pair<Instant, Vector3d>> pointingProfile = Array<Pair<Instant, Vector3d>>::Empty();
+
+    for (double time_s = 0.0; time_s <= 200.0; time_s += 10.0)
+    {
+        const double angle_rad = rate_radps * time_s;
+
+        pointingProfile.add({instantAt(time_s), {std::cos(angle_rad), std::sin(angle_rad), 0.0}});
+    }
+
+    const Instant start = pointingProfile.getFirst().first;
+    const Instant end = pointingProfile.getLast().first;
+
+    const Shared<const Profile::PointingTarget> fixedTargetSPtr = std::make_shared<Profile::PointingTargetGenerator>(
+        [](const State&) -> Vector3d
+        {
+            return Vector3d::Z();
+        },
+        Vector3d::X()
+    );
+
+    const auto generateTarget = [&](const Interpolator::Type& anInterpolationType)
+    {
+        return std::make_shared<const Profile::TabulatedPointingTarget>(
+            pointingProfile, Vector3d::Z(), anInterpolationType
+        );
+    };
+
+    const auto expectRates = [&](const Interpolator::Type& anInterpolationType,
+                                 const double& anAngularVelocityTolerance,
+                                 const double& anAngularAccelerationTolerance)
+    {
+        const Profile profile =
+            Profile::AlignedAndConstrainedPointing(orbit_, generateTarget(anInterpolationType), fixedTargetSPtr);
+
+        EXPECT_EQ(profile.getModel().getContinuousIntervalAt(start), Interval::Closed(start, end));
+
+        for (const Instant& instant :
+             {start, start + Duration::Seconds(0.05), instantAt(105.0), end - Duration::Seconds(0.05), end})
+        {
+            // +Z towards the target and +X along the rotation axis
+            ExpectRates(
+                profile,
+                instant,
+                {w_B_GCRF_in_B_expected, Vector3d::Zero()},
+                anAngularVelocityTolerance,
+                anAngularAccelerationTolerance
+            );
+        }
+    };
+
+    // Measured maximum errors: 2.1e-6 rad/s and 1.2e-6 rad/s^2, those of the linear interpolation of the direction
+    expectRates(Interpolator::Type::Linear, 3e-6, 2e-6);
+
+    // Measured maximum errors: 5.0e-8 rad/s and 2.0e-8 rad/s^2
+    expectRates(Interpolator::Type::BarycentricRational, 7e-8, 3e-8);
+
+    // Measured maximum errors: 1.1e-11 rad/s and 2.0e-13 rad/s^2
+    expectRates(Interpolator::Type::QuinticSpline, 2e-11, 1e-12);
+
+    // Beyond the table, the target behaves as its interpolator does. The samples do not reach into the table: the
+    // angular velocity of a direction that is held constant is zero right after its last instant.
+    {
+        const Shared<const Profile::PointingTarget> linearTargetSPtr = generateTarget(Interpolator::Type::Linear);
+
+        const Profile profile = Profile::AlignedAndConstrainedPointing(orbit_, linearTargetSPtr, fixedTargetSPtr);
+        const auto orientationGenerator =
+            Profile::AlignAndConstrainGenerator(earthSPtr_, linearTargetSPtr, fixedTargetSPtr);
+
+        for (const Instant& instant :
+             {start - Duration::Seconds(5.0),
+              start - Duration::Nanoseconds(1.0),
+              end + Duration::Nanoseconds(1.0),
+              end + Duration::Seconds(0.05),
+              end + Duration::Seconds(5.0)})
+        {
+            const State state = profile.getStateAt(instant);
+
+            EXPECT_VECTORS_ALMOST_EQUAL(
+                state.getAttitude().toVector(Quaternion::Format::XYZS),
+                orientationGenerator(orbit_.getStateAt(instant)).toVector(Quaternion::Format::XYZS),
+                1e-15
+            );
+            EXPECT_VECTORS_ALMOST_EQUAL(state.getAngularVelocity(), Vector3d::Zero(), 1e-12);
+            EXPECT_VECTORS_ALMOST_EQUAL(profile.getAngularAccelerationAt(instant), Vector3d::Zero(), 1e-11);
+        }
+    }
+
+    {
+        const Profile profile = Profile::AlignedAndConstrainedPointing(
+            orbit_, generateTarget(Interpolator::Type::BarycentricRational), fixedTargetSPtr
+        );
+
+        // Measured maximum error: 2.1e-7 rad/s
+        for (const Instant& instant : {start - Duration::Seconds(5.0), end + Duration::Seconds(5.0)})
+        {
+            EXPECT_VECTORS_ALMOST_EQUAL(profile.getStateAt(instant).getAngularVelocity(), w_B_GCRF_in_B_expected, 3e-7);
+        }
+    }
+
+    {
+        const Profile profile = Profile::AlignedAndConstrainedPointing(
+            orbit_, generateTarget(Interpolator::Type::QuinticSpline), fixedTargetSPtr
+        );
+
+        EXPECT_ANY_THROW(profile.getStateAt(start - Duration::Seconds(0.05)));
+        EXPECT_ANY_THROW(profile.getStateAt(end + Duration::Seconds(0.05)));
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, ShortIntervals)
+{
+    const Instant start = instantAt(300.0);
+
+    // The step is shortened to fit in the interval, down to where rounding errors prevail
+
+    const auto expectRates = [&](const Duration& aDuration,
+                                 const double& anAngularVelocityTolerance,
+                                 const double& anAngularAccelerationTolerance)
+    {
+        const Interval interval = Interval::Closed(start, start + aDuration);
+
+        const Profile profile = generateTrackingProfile(generateCompositeOrbit({{keplerModelSPtr_, interval}}));
+
+        for (const Instant& instant : {interval.getStart(), interval.getCenter(), interval.getEnd()})
+        {
+            ExpectRates(
+                profile,
+                instant,
+                calculateReferenceRatesAt(orbit_, instant),
+                anAngularVelocityTolerance,
+                anAngularAccelerationTolerance
+            );
+        }
+    };
+
+    expectRates(Duration::Seconds(0.25), 1.5e-8, 2.5e-7);   // Measured: 9.2e-9 rad/s, 1.8e-7 rad/s^2
+    expectRates(Duration::Seconds(0.1), 3e-8, 3e-6);        // Measured: 1.6e-8 rad/s, 6.1e-7 rad/s^2
+    expectRates(Duration::Milliseconds(10.0), 1e-6, 3e-4);  // Measured: 1.8e-7 rad/s, 6.3e-5 rad/s^2
+    expectRates(Duration::Milliseconds(1.0), 1e-5, 3e-2);   // Measured: 1.7e-6 rad/s, 6.1e-3 rad/s^2
+
+    // Isolated instant: the attitude is defined, but not its derivatives
+    {
+        const Profile profile =
+            generateTrackingProfile(generateCompositeOrbit({{keplerModelSPtr_, Interval::Closed(start, start)}}));
+
+        const State state = profile.getStateAt(start);
+
+        EXPECT_TRUE(state.getAttitude().isNear(
+            generateTrackingProfile(orbit_).getStateAt(start).getAttitude(), Angle::Radians(1e-12)
+        ));
+        EXPECT_EQ(state.getAngularVelocity(), Vector3d::Zero());
+
+        EXPECT_THROW(
+            {
+                try
+                {
+                    profile.getAngularAccelerationAt(start);
+                }
+                catch (const ostk::core::error::RuntimeError& anError)
+                {
+                    EXPECT_NE(anError.getMessage().find("Angular acceleration is not defined"), std::string::npos);
+                    throw;
+                }
+            },
+            ostk::core::error::RuntimeError
+        );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, StepSize)
+{
+    const auto orientationGenerator = Profile::AlignAndConstrainGenerator(earthSPtr_, targetSPtr_, velocityTargetSPtr_);
+
+    const Orbit boundedOrbit =
+        generateCompositeOrbit({{keplerModelSPtr_, Interval::Closed(instantAt(200.0), instantAt(400.0))}});
+
+    const auto generateProfiles = [&](const Duration& aStepSize) -> Array<Profile>
+    {
+        return {
+            Profile::CustomPointing(boundedOrbit, orientationGenerator, aStepSize),
+            Profile::AlignedAndConstrainedPointing(
+                boundedOrbit, targetSPtr_, velocityTargetSPtr_, Angle::Zero(), aStepSize
+            ),
+        };
+    };
+
+    const auto calculateErrorAt = [&](const Profile& aProfile, const Instant& anInstant) -> double
+    {
+        return (aProfile.getStateAt(anInstant).getAngularVelocity() -
+                calculateReferenceRatesAt(orbit_, anInstant).angularVelocity)
+            .norm();
+    };
+
+    const Array<Profile> defaultProfiles = {
+        Profile::CustomPointing(boundedOrbit, orientationGenerator),
+        Profile::AlignedAndConstrainedPointing(boundedOrbit, targetSPtr_, velocityTargetSPtr_),
+    };
+    const Array<Profile> explicitProfiles = generateProfiles(Duration::Seconds(0.1));
+    const Array<Profile> coarseProfiles = generateProfiles(Duration::Seconds(1.0));
+
+    for (Index i = 0; i < defaultProfiles.getSize(); ++i)
+    {
+        for (const Instant& instant : {instantAt(200.0), instantAt(290.0), instantAt(400.0)})
+        {
+            EXPECT_EQ(defaultProfiles[i].getStateAt(instant), explicitProfiles[i].getStateAt(instant));
+            EXPECT_EQ(
+                defaultProfiles[i].getStateAt(instant).getAttitude(),
+                coarseProfiles[i].getStateAt(instant).getAttitude()
+            );
+        }
+
+        // Second-order central difference
+        const Instant instant = instantAt(290.0);
+
+        EXPECT_NEAR(
+            calculateErrorAt(coarseProfiles[i], instant) / calculateErrorAt(defaultProfiles[i], instant), 100.0, 5.0
+        );
+    }
+
+    for (const Duration& stepSize : {Duration::Zero(), Duration::Seconds(-0.1)})
+    {
+        EXPECT_THROW(
+            Profile::CustomPointing(boundedOrbit, orientationGenerator, stepSize), ostk::core::error::RuntimeError
+        );
+        EXPECT_THROW(
+            Profile::AlignedAndConstrainedPointing(
+                boundedOrbit, targetSPtr_, velocityTargetSPtr_, Angle::Zero(), stepSize
+            ),
+            ostk::core::error::RuntimeError
+        );
+    }
+}
+
+TEST_F(OpenSpaceToolkit_Astrodynamics_Flight_Profile_AngularRates, GetAngularAccelerationAt)
+{
+    const Interval interval = Interval::Closed(instantAt(200.0), instantAt(400.0));
+
+    const Array<Instant> instants = {
+        interval.getStart(),
+        interval.getStart() + Duration::Seconds(0.05),
+        interval.getCenter(),
+        interval.getEnd() - Duration::Seconds(0.05),
+        interval.getEnd(),
+    };
+
+    // Inertial pointing
+    {
+        const Profile profile = Profile::ConstantInertialPointing(
+            generateCompositeOrbit({{keplerModelSPtr_, interval}}),
+            Quaternion::RotationVector(RotationVector::Z(Angle::Degrees(45.0)))
+        );
+
+        for (const Instant& instant : instants)
+        {
+            EXPECT_EQ(profile.getAngularAccelerationAt(instant), Vector3d::Zero());
+        }
+    }
+
+    // Local orbital frame pointing on an eccentric orbit: the body frame rotates about the opposite of the orbital
+    // momentum, at the rate of the true anomaly h / r^2, whose derivative is -2 h v_r / r^3
+    {
+        const Shared<const Kepler> eccentricKeplerModelSPtr =
+            GenerateKeplerModel(epoch_, Angle::Degrees(40.0), Length::Kilometers(9500.0), 0.3);
+
+        // The body frame of the profile references the orbits
+        const Orbit eccentricOrbit = {*eccentricKeplerModelSPtr, earthSPtr_};
+        const Orbit boundedEccentricOrbit = generateCompositeOrbit({{eccentricKeplerModelSPtr, interval}});
+
+        for (const Orbit* orbitPtr : {&eccentricOrbit, &boundedEccentricOrbit})
+        {
+            const Profile profile = Profile::ConstantLocalOrbitalFramePointing(*orbitPtr, Orbit::FrameType::VVLH);
+
+            for (const Instant& instant : instants)
+            {
+                const State state = eccentricOrbit.getStateAt(instant);
+
+                const Vector3d position = state.getPosition().getCoordinates();
+                const Vector3d velocity = state.getVelocity().getCoordinates();
+
+                const double angularAcceleration =
+                    -2.0 * position.cross(velocity).norm() * position.dot(velocity) / std::pow(position.norm(), 4);
+
+                EXPECT_LT(angularAcceleration, -4e-7);
+
+                // Measured maximum error: 1.2e-9 rad/s^2
+                EXPECT_VECTORS_ALMOST_EQUAL(
+                    profile.getAngularAccelerationAt(instant), Vector3d(0.0, -angularAcceleration, 0.0), 2e-9
+                );
+            }
+        }
+    }
+
+    // Tabulated profile, spinning up at a constant rate
+    {
+        const Vector3d angularAcceleration = {0.0, 0.0, 1e-4};
+
+        Array<State> states = Array<State>::Empty();
+
+        for (const Instant& instant : interval.generateGrid(Duration::Seconds(10.0)))
+        {
+            const State orbitState = orbit_.getStateAt(instant);
+            const double time_s = (instant - interval.getStart()).inSeconds();
+
+            states.add(State(
+                instant,
+                orbitState.getPosition(),
+                orbitState.getVelocity(),
+                Quaternion::RotationVector(
+                    RotationVector::Z(Angle::Radians(angularAcceleration.z() * time_s * time_s / 2.0))
+                ),
+                angularAcceleration * time_s,
+                Frame::GCRF()
+            ));
+        }
+
+        for (const Interpolator::Type& interpolationType :
+             {Interpolator::Type::Linear, Interpolator::Type::BarycentricRational})
+        {
+            const Profile profile = {Tabulated(states, interpolationType)};
+
+            for (const Instant& instant : instants)
+            {
+                EXPECT_VECTORS_ALMOST_EQUAL(profile.getAngularAccelerationAt(instant), angularAcceleration, 1e-12);
+            }
+
+            EXPECT_THROW(
+                profile.getAngularAccelerationAt(interval.getEnd() + Duration::Seconds(1.0)),
+                ostk::core::error::RuntimeError
+            );
+        }
+    }
+
+    // Errors raised by the orientation generator are propagated
+    {
+        const Profile profile = Profile::CustomPointing(
+            orbit_,
+            [failureInstant = interval.getCenter()](const State& aState) -> Quaternion
+            {
+                if (aState.getInstant() > failureInstant)
+                {
+                    throw ostk::core::error::runtime::Wrong("Instant");
+                }
+
+                return Quaternion::Unit();
+            }
+        );
+
+        // The samples of the angular velocities lie two steps away
+        EXPECT_NO_THROW(profile.getAngularAccelerationAt(interval.getCenter() - Duration::Seconds(0.2)));
+        EXPECT_THROW(
+            profile.getAngularAccelerationAt(interval.getCenter() - Duration::Seconds(0.15)),
+            ostk::core::error::runtime::Wrong
         );
     }
 }

@@ -186,6 +186,28 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Trajectory_Orbit_Model(nanobind::mod
             )doc"
         )
         .def(
+            "get_continuous_interval_at",
+            // A lambda, as the method is inherited from a virtual base of the orbit model.
+            +[](const Model& aModel, const Instant& anInstant) -> std::optional<ostk::physics::time::Interval>
+            {
+                return aModel.getContinuousIntervalAt(anInstant);
+            },
+            R"doc(
+                Get the continuous interval around a given instant.
+
+                This is the time interval around the instant over which the state varies continuously with time: it stops at the bounds of the model (e.g. for tabulated models), and at the seams between the arcs it is made of, if any. It is meant to place the samples of a finite difference, which should not reach beyond it.
+
+                The model is not defined at the instant if the returned interval does not contain it: calculating the state then raises.
+
+                Args:
+                    instant (Instant): The instant.
+
+                Returns:
+                    Interval | None: The continuous interval around the instant, or None if no bound applies.
+            )doc",
+            arg("instant")
+        )
+        .def(
             "calculate_state_at",
             &Model::calculateStateAt,
             R"doc(

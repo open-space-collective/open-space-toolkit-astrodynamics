@@ -10,6 +10,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
     using ostk::core::type::Shared;
 
     using ostk::physics::coordinate::Frame;
+    using ostk::physics::time::Instant;
+    using ostk::physics::time::Interval;
     using DynamicProvider = ostk::physics::coordinate::frame::provider::Dynamic;
 
     using ostk::astrodynamics::flight::profile::Model;
@@ -26,17 +28,22 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
     )
 
         .def(
-            init<const DynamicProvider&, const Shared<const Frame>&>(),
+            init<
+                const DynamicProvider&,
+                const Shared<const Frame>&,
+                const std::function<std::optional<Interval>(const Instant&)>&>(),
             R"doc(
                 Constructor.
 
                 Args:
                     dynamic_provider (DynamicProvider): The dynamic provider of the transform.
                     frame (Frame): The frame of the transform.
+                    continuous_interval_provider (Callable[[Instant], Interval | None] | None): The function returning the continuous interval of the dynamic provider around an instant (see `get_continuous_interval_at`). Defaults to None, in which case no bound applies.
 
              )doc",
             arg("dynamic_provider"),
-            arg("frame")
+            arg("frame"),
+            arg("continuous_interval_provider") = none()
         )
 
         .def("__str__", &(shiftToString<Transform>))
@@ -93,6 +100,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
             R"doc(
                 Create a transform for inertial pointing.
 
+                The continuous intervals of the model are those of the trajectory model.
+
                 Args:
                     trajectory (Trajectory): The trajectory of the satellite.
                     quaternion (Quaternion): The quaternion to rotate the axes by.
@@ -109,6 +118,8 @@ inline void OpenSpaceToolkitAstrodynamicsPy_Flight_Profile_Model_Transform(nanob
             &Transform::LocalOrbitalFramePointing,
             R"doc(
                 Create a profile aligned with the provided local orbital frame type.
+
+                The continuous intervals of the model are those of the orbit model.
 
                 Args:
                     orbit (Orbit): The orbit of the satellite.
