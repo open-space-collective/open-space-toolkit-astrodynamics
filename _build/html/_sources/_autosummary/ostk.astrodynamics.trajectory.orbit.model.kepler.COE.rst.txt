@@ -29,6 +29,7 @@ ostk.astrodynamics.trajectory.orbit.model.kepler.COE
       ~COE.compute_mean_ltan
       ~COE.compute_mean_ltdn
       ~COE.compute_mean_motion
+      ~COE.compute_nodal_period
       ~COE.compute_nodal_precession_rate
       ~COE.compute_orbital_period
       ~COE.compute_periapsis_radius
@@ -54,6 +55,7 @@ ostk.astrodynamics.trajectory.orbit.model.kepler.COE
       ~COE.get_inclination
       ~COE.get_mean_anomaly
       ~COE.get_mean_motion
+      ~COE.get_nodal_period
       ~COE.get_nodal_precession_rate
       ~COE.get_orbital_period
       ~COE.get_periapsis_radius

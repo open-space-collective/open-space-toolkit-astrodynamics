@@ -523,7 +523,7 @@
 <para>Construct an ungated Q-law from this instance. </para>
         </briefdescription>
         <detaileddescription>
-<para>The new instance contains the same parameters as the original one, with the exception of the convergence thresholds (which are set to zero), and the relative and absolute effectivities (which are also set to zero).</para>
+<para>The new instance contains the same parameters as the original one, with the exception of the convergence thresholds (which are set to zero), and the relative and absolute effectivity thresholds (which are disabled).</para>
 <para><simplesect kind="return"><para>The ungated guidance law instance. </para>
 </simplesect>
 </para>

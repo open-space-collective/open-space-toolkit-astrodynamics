@@ -30,6 +30,7 @@ ostk.astrodynamics.trajectory.orbit.model.brouwer\_lyddane\_mean.BrouwerLyddaneM
       ~BrouwerLyddaneMeanLong.compute_mean_ltan
       ~BrouwerLyddaneMeanLong.compute_mean_ltdn
       ~BrouwerLyddaneMeanLong.compute_mean_motion
+      ~BrouwerLyddaneMeanLong.compute_nodal_period
       ~BrouwerLyddaneMeanLong.compute_nodal_precession_rate
       ~BrouwerLyddaneMeanLong.compute_orbital_period
       ~BrouwerLyddaneMeanLong.compute_periapsis_radius
@@ -55,6 +56,7 @@ ostk.astrodynamics.trajectory.orbit.model.brouwer\_lyddane\_mean.BrouwerLyddaneM
       ~BrouwerLyddaneMeanLong.get_inclination
       ~BrouwerLyddaneMeanLong.get_mean_anomaly
       ~BrouwerLyddaneMeanLong.get_mean_motion
+      ~BrouwerLyddaneMeanLong.get_nodal_period
       ~BrouwerLyddaneMeanLong.get_nodal_precession_rate
       ~BrouwerLyddaneMeanLong.get_orbital_period
       ~BrouwerLyddaneMeanLong.get_periapsis_radius

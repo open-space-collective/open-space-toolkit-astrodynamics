@@ -338,6 +338,7 @@
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a53780f99b17248bc01b0e14d1c6aaf87" kind="function"><name>getNodalPrecessionRate</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a1c9df905fe70600749d9c0fb76280c98" kind="function"><name>getArgumentOfLatitudeAngularRate</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1ac9b6ef6b81de82080889e713fde2796f" kind="function"><name>getOrbitalPeriod</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aea055c76eef33c6ba4004ef20f85742b" kind="function"><name>getNodalPeriod</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a3ea436614339f9a04752679b3e852492" kind="function"><name>getCartesianState</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a86cd3cb76cc484be9a2008e19458173b" kind="function"><name>getSIVector</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a86877732fb16a51197145b134593a7ce" kind="function"><name>print</name></member>
@@ -354,13 +355,14 @@
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a2b161090d16644f61d22b1b050fcf011" kind="function"><name>ComputeSemiLatusRectum</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aaacaff5880b0ef5538fa9a3994e19f4f" kind="function"><name>ComputeAngularMomentum</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a984e01ff8fbe90dbcfae0f1f81a6a737" kind="function"><name>ComputeAngularMomentum</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a1c9f419ae5d093a2962c6914cf759bce" kind="function"><name>ComputeRadialDistance</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aaa8b80540bfee05008a9241216137702" kind="function"><name>ComputeRadialDistance</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a23035e9156bed175bf27ef43d3928672" kind="function"><name>ComputePeriapsisRadius</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1ac24c7fa2e55b20461e2d3ad8fc0cccec" kind="function"><name>ComputeApoapsisRadius</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1af980745945928d41ef370295db855332" kind="function"><name>ComputeMeanMotion</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aea609eb4225ca1b11f5d4b00926c9774" kind="function"><name>ComputeOrbitalPeriod</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a54759b23f34d36a31c1bdab44ed92908" kind="function"><name>ComputeNodalPrecessionRate</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a549d1ad7daa0af96fa2b37d1fd89a1aa" kind="function"><name>ComputeArgumentOfLatitudeAngularRate</name></member>
+    <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1abd31710516ca4b1cc01a36d57ba97faa" kind="function"><name>ComputeNodalPeriod</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a3a45e09ff163e52f99407426f52001c1" kind="function"><name>ComputeMeanLTAN</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1aaa24a56535f1b5e636dd8c9f1188bb7e" kind="function"><name>ComputeMeanLTDN</name></member>
     <member refid="classostk_1_1astrodynamics_1_1trajectory_1_1orbit_1_1model_1_1kepler_1_1_c_o_e_1a723b3142aaa1d40f0e487fbd844c6586" kind="function"><name>ComputeLTAN</name></member>
@@ -667,7 +669,6 @@
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1adbdbe36beb8bbf63d1045c220058289d" kind="function"><name>computeAccessesForFixedTargets</name></member>
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1a263a60136bb24604e4023f57281b292d" kind="function"><name>generateAccessesFromIntervals</name></member>
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1a42c359e9665791e1cfe3039c5f8199cf" kind="function"><name>computePreciseCrossings</name></member>
-    <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1af8dc7f2e1d27630a6421a97427c45327" kind="function"><name>ComputeIntervals</name></member>
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1a719fd88e730b56c856c7ac40a7847a42" kind="function"><name>GenerateAccess</name></member>
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1ad27f7892f8015b2798448777920e6de9" kind="function"><name>FindTimeOfClosestApproach</name></member>
     <member refid="classostk_1_1astrodynamics_1_1access_1_1_generator_1a4aa20a945109585ca8db84762478b319" kind="function"><name>CalculateElevationAt</name></member>
