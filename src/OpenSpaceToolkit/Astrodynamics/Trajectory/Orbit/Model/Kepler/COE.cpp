@@ -266,26 +266,29 @@ COE::CartesianState COE::getCartesianState(
 
     const double p_m = a_m * (1.0 - eccentricity_ * eccentricity_);
 
+    const double nu_cos = std::cos(nu_rad);
+    const double nu_sin = std::sin(nu_rad);
+
     const Vector3d R_pqw = {
-        p_m * std::cos(nu_rad) / (1.0 + eccentricity_ * std::cos(nu_rad)),
-        p_m * std::sin(nu_rad) / (1.0 + eccentricity_ * std::cos(nu_rad)),
+        p_m * nu_cos / (1.0 + eccentricity_ * nu_cos),
+        p_m * nu_sin / (1.0 + eccentricity_ * nu_cos),
         0.0,
     };
 
     const Vector3d V_pqw = {
-        -std::sqrt(mu_SI / p_m) * std::sin(nu_rad),
-        +std::sqrt(mu_SI / p_m) * (eccentricity_ + std::cos(nu_rad)),
+        -std::sqrt(mu_SI / p_m) * nu_sin,
+        +std::sqrt(mu_SI / p_m) * (eccentricity_ + nu_cos),
         0.0,
     };
 
     try
     {
-        const Vector3d x_ECI = RotationMatrix::RZ(Angle::Radians(-raan_rad)) *
-                               RotationMatrix::RX(Angle::Radians(-inclination_rad)) *
-                               RotationMatrix::RZ(Angle::Radians(-aop_rad)) * R_pqw;
-        const Vector3d v_ECI = RotationMatrix::RZ(Angle::Radians(-raan_rad)) *
-                               RotationMatrix::RX(Angle::Radians(-inclination_rad)) *
-                               RotationMatrix::RZ(Angle::Radians(-aop_rad)) * V_pqw;
+        const RotationMatrix R_ECI_pqw = RotationMatrix::RZ(Angle::Radians(-raan_rad)) *
+                                         RotationMatrix::RX(Angle::Radians(-inclination_rad)) *
+                                         RotationMatrix::RZ(Angle::Radians(-aop_rad));
+
+        const Vector3d x_ECI = R_ECI_pqw * R_pqw;
+        const Vector3d v_ECI = R_ECI_pqw * V_pqw;
 
         const Position position = Position::Meters(x_ECI, aFrameSPtr);
         const Velocity velocity = Velocity::MetersPerSecond(v_ECI, aFrameSPtr);

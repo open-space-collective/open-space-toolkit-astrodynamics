@@ -301,6 +301,32 @@ class QLaw : public GuidanceLaw
     ) const;
 
    private:
+    /// @brief Terms of the derivative of the orbital elements with respect to the thrust vector that do not depend on
+    /// the true anomaly.
+    struct DerivativeInvariants
+    {
+        DerivativeInvariants(const Vector5d& aCOEVector, const double& aGravitationalParameter);
+
+        double eccentricity;
+        double argumentOfPeriapsis;
+        double semiLatusRectum;
+        double angularMomentum;
+        double semiMajorAxisFactor;
+        double argumentOfPeriapsisFactor;
+        double inclinationCosine;
+        double angularMomentumTimesInclinationSine;
+    };
+
+    /// @brief True anomalies in [0, 2π] over which the effectivity is evaluated, along with their sines and cosines.
+    struct TrueAnomalyGrid
+    {
+        explicit TrueAnomalyGrid(const Size& aStepCount);
+
+        VectorXd angles;
+        VectorXd sines;
+        VectorXd cosines;
+    };
+
     const Parameters parameters_;
     const double mu_;
     const Vector6d targetCOEVector_;
@@ -311,7 +337,7 @@ class QLaw : public GuidanceLaw
     const StateBuilder stateBuilder_;
     COEDomain coeDomain_;
 
-    const VectorXd trueAnomalyAngles_ = VectorXd::LinSpaced(50, 0.0, 2.0 * M_PI);
+    const TrueAnomalyGrid trueAnomalyGrid_ = TrueAnomalyGrid(50);
 
     /// @brief Compute the delta of the orbital elements
     ///
@@ -343,13 +369,13 @@ class QLaw : public GuidanceLaw
     /// @return The numerical derivative of Q with respect to the orbital elements
     Vector5d computeNumerical_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const;
 
-    /// @brief Compute the thrust vector
+    /// @brief Compute the derivative of Q with respect to the orbital elements, throwing if any component is NaN
     ///
-    /// @param aCOEVector The 6-dimensional vector of classical orbital elements
+    /// @param aCOEVector The 5-dimensional vector of classical orbital elements (excluding true anomaly)
     /// @param aThrustAcceleration The thrust acceleration
     ///
-    /// @return The thrust vector
-    Vector3d computeThrustVector(const Vector6d& aCOEVector, const double& aThrustAcceleration) const;
+    /// @return The derivative of Q with respect to the orbital elements
+    Vector5d computeValid_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const;
 
     /// @brief Compute the derivative of the orbital elements with respect to the thrust vectors
     ///
@@ -359,21 +385,36 @@ class QLaw : public GuidanceLaw
     /// @return The derivative of the orbital elements with respect to the thrust vectors
     static Matrix53d Compute_dOE_dF(const Vector6d& aCOEVector, const double& aGravitationalParameter);
 
+    /// @brief Compute the derivative of the orbital elements with respect to the thrust vectors, from precomputed terms
+    ///
+    /// @param anInvariants The terms that do not depend on the true anomaly
+    /// @param aTrueAnomaly The true anomaly
+    /// @param aTrueAnomalySine The sine of the true anomaly
+    /// @param aTrueAnomalyCosine The cosine of the true anomaly
+    ///
+    /// @return The derivative of the orbital elements with respect to the thrust vectors
+    static Matrix53d Compute_dOE_dF(
+        const DerivativeInvariants& anInvariants,
+        const double& aTrueAnomaly,
+        const double& aTrueAnomalySine,
+        const double& aTrueAnomalyCosine
+    );
+
     /// @brief Compute the effectivity of the guidance law
     ///
-    /// @param aCOEVector The 6-dimensional vector of classical orbital elements
+    /// @param aCOEVector The 5-dimensional vector of classical orbital elements (excluding true anomaly)
     /// @param currentThrustVector The current thrust vector
-    /// @param aThrustAcceleration The thrust acceleration
-    /// @param trueAnomalyAngles The true anomaly angles
+    /// @param a_dQ_dOE The derivative of Q with respect to the orbital elements
+    /// @param aTrueAnomalyGrid The true anomalies over which to evaluate the effectivity
     ///
     /// @return The effectivity of the guidance law
     /// @ref
     /// https://www.researchgate.net/publication/341296727_Q-Law_Aided_Direct_Trajectory_Optimization_of_Many-Revolution_Low-Thrust_Transfers
     Tuple<double, double> computeEffectivity_(
-        const Vector6d& aCOEVector,
+        const Vector5d& aCOEVector,
         const Vector3d& currentThrustVector,
-        const double& aThrustAcceleration,
-        const VectorXd& trueAnomalyAngles
+        const Vector5d& a_dQ_dOE,
+        const TrueAnomalyGrid& aTrueAnomalyGrid
     ) const;
 };
 

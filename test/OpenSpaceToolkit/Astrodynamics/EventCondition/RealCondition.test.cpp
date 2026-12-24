@@ -194,6 +194,34 @@ TEST_F(OpenSpaceToolkit_Astrodynamics_EventCondition_RealCondition, isSatisfied)
     }
 }
 
+TEST_F(OpenSpaceToolkit_Astrodynamics_EventCondition_RealCondition, isSatisfied_EvaluationCount)
+{
+    // The previous state is only evaluated when it can affect the outcome, as evaluators can be expensive
+    int evaluationCount = 0;
+
+    const auto evaluator = [&evaluationCount](const State& aState) -> double
+    {
+        ++evaluationCount;
+        return aState.getCoordinates()[0];
+    };
+
+    const auto countEvaluations = [&](const RealCondition::Criterion& aCriterion, double aCurrent, double aPrevious)
+    {
+        evaluationCount = 0;
+        RealCondition("Condition", aCriterion, evaluator)
+            .isSatisfied(generateState(aCurrent), generateState(aPrevious));
+        return evaluationCount;
+    };
+
+    EXPECT_EQ(1, countEvaluations(RealCondition::Criterion::StrictlyPositive, 1.0, -1.0));
+    EXPECT_EQ(1, countEvaluations(RealCondition::Criterion::StrictlyNegative, -1.0, 1.0));
+    EXPECT_EQ(1, countEvaluations(RealCondition::Criterion::PositiveCrossing, -1.0, -1.0));
+    EXPECT_EQ(2, countEvaluations(RealCondition::Criterion::PositiveCrossing, 1.0, -1.0));
+    EXPECT_EQ(1, countEvaluations(RealCondition::Criterion::NegativeCrossing, 1.0, 1.0));
+    EXPECT_EQ(2, countEvaluations(RealCondition::Criterion::NegativeCrossing, -1.0, 1.0));
+    EXPECT_EQ(2, countEvaluations(RealCondition::Criterion::AnyCrossing, 1.0, -1.0));
+}
+
 TEST_F(OpenSpaceToolkit_Astrodynamics_EventCondition_RealCondition, DurationCondition)
 {
     {

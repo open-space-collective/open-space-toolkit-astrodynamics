@@ -303,7 +303,8 @@ Vector3d QLaw::computeThrustDirection(const Vector6d& aCOEVector, const double& 
         return {0.0, 0.0, 0.0};
     }
 
-    const Vector3d thrustVector = computeThrustVector(aCOEVector, aThrustAcceleration);
+    const Vector5d dQ_dOE = computeValid_dQ_dOE(aCOEVector.segment<5>(0), aThrustAcceleration);
+    const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(aCOEVector, mu_);
 
     if (parameters_.relativeEffectivityThreshold.has_value() || parameters_.absoluteEffectivityThreshold.has_value())
     {
@@ -311,7 +312,7 @@ Vector3d QLaw::computeThrustDirection(const Vector6d& aCOEVector, const double& 
         double etaAbsolute = 0.0;
 
         std::tie(etaRelative, etaAbsolute) =
-            QLaw::computeEffectivity_(aCOEVector, thrustVector, aThrustAcceleration, trueAnomalyAngles_);
+            QLaw::computeEffectivity_(aCOEVector.segment<5>(0), thrustVector, dQ_dOE, trueAnomalyGrid_);
 
         // If the relative effectivity is below the threshold, do not thrust.
         if (parameters_.relativeEffectivityThreshold.has_value() &&
@@ -503,11 +504,10 @@ Tuple<double, double> QLaw::computeEffectivity(
 
     Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState);
 
-    const Vector3d thrustVector = computeThrustVector(coeVector, aThrustAcceleration);
+    const Vector5d dQ_dOE = computeValid_dQ_dOE(coeVector.segment<5>(0), aThrustAcceleration);
+    const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(coeVector, mu_);
 
-    const VectorXd trueAnomalyAnglesVector = VectorXd::LinSpaced(discretizationStepCount, 0.0, 2.0 * M_PI);
-
-    return computeEffectivity_(coeVector, thrustVector, aThrustAcceleration, trueAnomalyAnglesVector);
+    return computeEffectivity_(coeVector.segment<5>(0), thrustVector, dQ_dOE, TrueAnomalyGrid(discretizationStepCount));
 }
 
 Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const Derived& aGravitationalParameter)
@@ -517,52 +517,91 @@ Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const Derived& aGravi
 
 Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const double& aGravitationalParameter)
 {
-    const double& semiMajorAxis = aCOEVector[0];
-    const double& eccentricity = aCOEVector[1];
-    const double& inclination = aCOEVector[2];
-    const double& argumentOfPeriapsis = aCOEVector[4];
     const double& trueAnomaly = aCOEVector[5];
 
+    return QLaw::Compute_dOE_dF(
+        DerivativeInvariants(aCOEVector.segment<5>(0), aGravitationalParameter),
+        trueAnomaly,
+        std::sin(trueAnomaly),
+        std::cos(trueAnomaly)
+    );
+}
+
+QLaw::DerivativeInvariants::DerivativeInvariants(const Vector5d& aCOEVector, const double& aGravitationalParameter)
+    : eccentricity(aCOEVector[1]),
+      argumentOfPeriapsis(aCOEVector[4])
+{
+    const double& semiMajorAxis = aCOEVector[0];
+    const double& inclination = aCOEVector[2];
+
     // use direct formulas over COE static methods to avoid extra conversions for performance
-    const double semiLatusRectum = semiMajorAxis * (1.0 - eccentricity * eccentricity);
-    const double angularMomentum = std::sqrt(aGravitationalParameter * semiLatusRectum);
-    const double radialDistance = semiLatusRectum / (1.0 + eccentricity * std::cos(trueAnomaly));
+    semiLatusRectum = semiMajorAxis * (1.0 - eccentricity * eccentricity);
+    angularMomentum = std::sqrt(aGravitationalParameter * semiLatusRectum);
+
+    semiMajorAxisFactor = (2.0 * semiMajorAxis * semiMajorAxis / angularMomentum);
+    argumentOfPeriapsisFactor = 1.0 / (eccentricity * angularMomentum);
+
+    inclinationCosine = std::cos(inclination);
+    angularMomentumTimesInclinationSine = angularMomentum * std::sin(inclination);
+}
+
+Matrix53d QLaw::Compute_dOE_dF(
+    const DerivativeInvariants& anInvariants,
+    const double& aTrueAnomaly,
+    const double& aTrueAnomalySine,
+    const double& aTrueAnomalyCosine
+)
+{
+    const double& eccentricity = anInvariants.eccentricity;
+    const double& semiLatusRectum = anInvariants.semiLatusRectum;
+    const double& angularMomentum = anInvariants.angularMomentum;
+
+    const double radialDistance = semiLatusRectum / (1.0 + eccentricity * aTrueAnomalyCosine);
 
     // columns: Orbital elements
     // rows: theta, radial, angular momentum directions
     Matrix53d derivativeMatrix = Matrix53d::Zero();
 
     // Common grouped operations
-    const double trueAnomaly_sin = std::sin(trueAnomaly);
-    const double trueAnomaly_cos = std::cos(trueAnomaly);
-    const double trueAnomaly_ArgumentOfPeriapsis_sin = std::sin(trueAnomaly + argumentOfPeriapsis);
-    const double trueAnomaly_ArgumentOfPeriapsis_cos = std::cos(trueAnomaly + argumentOfPeriapsis);
+    const double trueAnomaly_ArgumentOfPeriapsis_sin = std::sin(aTrueAnomaly + anInvariants.argumentOfPeriapsis);
+    const double trueAnomaly_ArgumentOfPeriapsis_cos = std::cos(aTrueAnomaly + anInvariants.argumentOfPeriapsis);
 
     // Semi-major axis
-    const double sma_alpha = (2.0 * semiMajorAxis * semiMajorAxis / angularMomentum);
-    derivativeMatrix(0, 0) = sma_alpha * semiLatusRectum / radialDistance;
-    derivativeMatrix(0, 1) = sma_alpha * eccentricity * trueAnomaly_sin;
+    derivativeMatrix(0, 0) = anInvariants.semiMajorAxisFactor * semiLatusRectum / radialDistance;
+    derivativeMatrix(0, 1) = anInvariants.semiMajorAxisFactor * eccentricity * aTrueAnomalySine;
 
     // Eccentricity
     derivativeMatrix(1, 0) =
-        (((semiLatusRectum + radialDistance) * trueAnomaly_cos) + (radialDistance * eccentricity)) / angularMomentum;
-    derivativeMatrix(1, 1) = (semiLatusRectum * trueAnomaly_sin / angularMomentum);
+        (((semiLatusRectum + radialDistance) * aTrueAnomalyCosine) + (radialDistance * eccentricity)) / angularMomentum;
+    derivativeMatrix(1, 1) = (semiLatusRectum * aTrueAnomalySine / angularMomentum);
 
     // Inclination
     derivativeMatrix(2, 2) = (radialDistance * trueAnomaly_ArgumentOfPeriapsis_cos / angularMomentum);
 
     // Right Ascension of the Ascending Node
     derivativeMatrix(3, 2) =
-        (radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin) / (angularMomentum * std::sin(inclination));
+        (radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin) / anInvariants.angularMomentumTimesInclinationSine;
 
     // Argument of Periapsis
-    const double aop_alpha = 1.0 / (eccentricity * angularMomentum);
-    derivativeMatrix(4, 0) = (semiLatusRectum + radialDistance) * trueAnomaly_sin * aop_alpha;
-    derivativeMatrix(4, 1) = -semiLatusRectum * trueAnomaly_cos * aop_alpha;
-    derivativeMatrix(4, 2) = (-radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin * std::cos(inclination)) /
-                             (angularMomentum * std::sin(inclination));
+    const double& aop_alpha = anInvariants.argumentOfPeriapsisFactor;
+    derivativeMatrix(4, 0) = (semiLatusRectum + radialDistance) * aTrueAnomalySine * aop_alpha;
+    derivativeMatrix(4, 1) = -semiLatusRectum * aTrueAnomalyCosine * aop_alpha;
+    derivativeMatrix(4, 2) = (-radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin * anInvariants.inclinationCosine) /
+                             anInvariants.angularMomentumTimesInclinationSine;
 
     return derivativeMatrix;
+}
+
+QLaw::TrueAnomalyGrid::TrueAnomalyGrid(const Size& aStepCount)
+    : angles(VectorXd::LinSpaced(aStepCount, 0.0, 2.0 * M_PI)),
+      sines(aStepCount),
+      cosines(aStepCount)
+{
+    for (Index i = 0; i < aStepCount; ++i)
+    {
+        sines(i) = std::sin(angles(i));
+        cosines(i) = std::cos(angles(i));
+    }
 }
 
 Vector5d QLaw::computeAnalytical_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const
@@ -817,18 +856,16 @@ Vector5d QLaw::computeNumerical_dQ_dOE(const Vector5d& aCOEVector, const double&
     return jacobian;
 }
 
-Vector3d QLaw::computeThrustVector(const Vector6d& aCOEVector, const double& aThrustAcceleration) const
+Vector5d QLaw::computeValid_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const
 {
-    const Matrix53d derivativeMatrix = QLaw::Compute_dOE_dF(aCOEVector, mu_);
-
-    const Vector5d dQ_dOE = compute_dQ_dOE(aCOEVector.segment<5>(0), aThrustAcceleration);
+    const Vector5d dQ_dOE = compute_dQ_dOE(aCOEVector, aThrustAcceleration);
 
     if (dQ_dOE.array().isNaN().any())
     {
         throw ostk::core::error::RuntimeError("NaN encountered in dQ_dOE calculation.");
     }
 
-    return dQ_dOE.transpose() * derivativeMatrix;
+    return dQ_dOE;
 }
 
 Vector5d QLaw::computeDeltaCOE(const Vector5d& aCOEVector) const
@@ -881,10 +918,10 @@ Vector6d QLaw::convertCartesianStateToCOEVector(const COE::CartesianState& aCart
 }
 
 Tuple<double, double> QLaw::computeEffectivity_(
-    const Vector6d& aCOEVector,
+    const Vector5d& aCOEVector,
     const Vector3d& currentThrustVector,
-    const double& aThrustAcceleration,
-    const VectorXd& trueAnomalyAngles
+    const Vector5d& a_dQ_dOE,
+    const TrueAnomalyGrid& aTrueAnomalyGrid
 ) const
 {
     // Note: As Q is a Lyapunov function, Q̇ is always negative. Therefore, the most effective thrust direction is the
@@ -898,35 +935,30 @@ Tuple<double, double> QLaw::computeEffectivity_(
             std::sqrt(aThrustDirection[0] * aThrustDirection[0] + aThrustDirection[1] * aThrustDirection[1])
         );
 
-        return aThrustDirection[0] * std::cos(alphaStar) * std::cos(betaStar) +
-               aThrustDirection[1] * std::sin(alphaStar) * std::cos(betaStar) +
-               aThrustDirection[2] * std::sin(betaStar);
+        const double betaStar_cos = std::cos(betaStar);
+
+        return aThrustDirection[0] * std::cos(alphaStar) * betaStar_cos +
+               aThrustDirection[1] * std::sin(alphaStar) * betaStar_cos + aThrustDirection[2] * std::sin(betaStar);
     };
 
-    Vector6d coeVector = aCOEVector;
-    VectorXd dQ_dt(trueAnomalyAngles.size());
+    // ∂Q/∂oe only depends on the five non-anomalistic elements, which are held fixed over the sweep below. So do most
+    // of the terms of ∂oe/∂F.
+    const DerivativeInvariants derivativeInvariants(aCOEVector, mu_);
 
-    // ∂Q/∂oe only depends on the five non-anomalistic elements, which are held fixed over the
-    // sweep below.
-    const Vector5d dQ_dOE = compute_dQ_dOE(coeVector.segment<5>(0), aThrustAcceleration);
-
-    if (dQ_dOE.array().isNaN().any())
-    {
-        throw ostk::core::error::RuntimeError("NaN encountered in dQ_dOE calculation.");
-    }
+    const Index stepCount = aTrueAnomalyGrid.angles.size();
+    VectorXd dQ_dt(stepCount);
 
     // For each true anomaly, compute Q̇
     // Coarse grid search is sufficient, no need to for finding the exact root.
-    Index i = 0;
-    for (Index j = 0; j < (Index)trueAnomalyAngles.size(); ++j)
+    for (Index i = 0; i < stepCount; ++i)
     {
-        coeVector[5] = trueAnomalyAngles(j);
-
-        const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(coeVector, mu_);
+        const Vector3d thrustVector =
+            a_dQ_dOE.transpose() *
+            QLaw::Compute_dOE_dF(
+                derivativeInvariants, aTrueAnomalyGrid.angles(i), aTrueAnomalyGrid.sines(i), aTrueAnomalyGrid.cosines(i)
+            );
 
         dQ_dt[i] = compute_dQn_dt(thrustVector);
-
-        ++i;
     }
 
     // Q̇n = min(Q̇) for ⍺_* and β_* (i.e. the most effective thrust direction at the current true anomaly)
