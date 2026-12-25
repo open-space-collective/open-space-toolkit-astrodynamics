@@ -343,13 +343,13 @@ class QLaw : public GuidanceLaw
     /// @return The numerical derivative of Q with respect to the orbital elements
     Vector5d computeNumerical_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const;
 
-    /// @brief Compute the thrust vector
+    /// @brief Compute the derivative of Q with respect to the orbital elements, throwing if any component is NaN
     ///
-    /// @param aCOEVector The 6-dimensional vector of classical orbital elements
+    /// @param aCOEVector The 5-dimensional vector of classical orbital elements (excluding true anomaly)
     /// @param aThrustAcceleration The thrust acceleration
     ///
-    /// @return The thrust vector
-    Vector3d computeThrustVector(const Vector6d& aCOEVector, const double& aThrustAcceleration) const;
+    /// @return The derivative of Q with respect to the orbital elements
+    Vector5d computeValid_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const;
 
     /// @brief Compute the derivative of the orbital elements with respect to the thrust vectors
     ///
@@ -363,7 +363,7 @@ class QLaw : public GuidanceLaw
     ///
     /// @param aCOEVector The 6-dimensional vector of classical orbital elements
     /// @param currentThrustVector The current thrust vector
-    /// @param aThrustAcceleration The thrust acceleration
+    /// @param dQ_dOE The derivative of Q with respect to the orbital elements
     /// @param trueAnomalyAngles The true anomaly angles
     ///
     /// @return The effectivity of the guidance law
@@ -372,7 +372,7 @@ class QLaw : public GuidanceLaw
     Tuple<double, double> computeEffectivity_(
         const Vector6d& aCOEVector,
         const Vector3d& currentThrustVector,
-        const double& aThrustAcceleration,
+        const Vector5d& dQ_dOE,
         const VectorXd& trueAnomalyAngles
     ) const;
 };
