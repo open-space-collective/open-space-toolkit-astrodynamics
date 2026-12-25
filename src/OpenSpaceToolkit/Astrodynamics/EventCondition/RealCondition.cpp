@@ -64,7 +64,25 @@ double RealCondition::evaluate(const State& aState) const
 
 bool RealCondition::isSatisfied(const State& currentState, const State& previousState) const
 {
-    return comparator_(evaluate(currentState), evaluate(previousState));
+    const double currentValue = evaluate(currentState);
+
+    // Evaluators can be expensive (e.g. guidance laws, mean elements conversions), so the previous state is only
+    // evaluated when it can affect the outcome.
+    switch (criterion_)
+    {
+        case Criterion::StrictlyPositive:
+        case Criterion::StrictlyNegative:
+            return comparator_(currentValue, currentValue);
+
+        case Criterion::PositiveCrossing:
+            return (currentValue > 0.0) && comparator_(currentValue, evaluate(previousState));
+
+        case Criterion::NegativeCrossing:
+            return (currentValue < 0.0) && comparator_(currentValue, evaluate(previousState));
+
+        default:
+            return comparator_(currentValue, evaluate(previousState));
+    }
 }
 
 RealCondition* RealCondition::clone() const
