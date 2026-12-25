@@ -303,7 +303,8 @@ Vector3d QLaw::computeThrustDirection(const Vector6d& aCOEVector, const double& 
         return {0.0, 0.0, 0.0};
     }
 
-    const Vector3d thrustVector = computeThrustVector(aCOEVector, aThrustAcceleration);
+    const Vector5d dQ_dOE = computeValid_dQ_dOE(aCOEVector.segment<5>(0), aThrustAcceleration);
+    const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(aCOEVector, mu_);
 
     if (parameters_.relativeEffectivityThreshold.has_value() || parameters_.absoluteEffectivityThreshold.has_value())
     {
@@ -311,7 +312,7 @@ Vector3d QLaw::computeThrustDirection(const Vector6d& aCOEVector, const double& 
         double etaAbsolute = 0.0;
 
         std::tie(etaRelative, etaAbsolute) =
-            QLaw::computeEffectivity_(aCOEVector, thrustVector, aThrustAcceleration, trueAnomalyAngles_);
+            QLaw::computeEffectivity_(aCOEVector, thrustVector, dQ_dOE, trueAnomalyAngles_);
 
         // If the relative effectivity is below the threshold, do not thrust.
         if (parameters_.relativeEffectivityThreshold.has_value() &&
@@ -503,11 +504,12 @@ Tuple<double, double> QLaw::computeEffectivity(
 
     Vector6d coeVector = convertCartesianStateToCOEVector(cartesianState);
 
-    const Vector3d thrustVector = computeThrustVector(coeVector, aThrustAcceleration);
+    const Vector5d dQ_dOE = computeValid_dQ_dOE(coeVector.segment<5>(0), aThrustAcceleration);
+    const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(coeVector, mu_);
 
     const VectorXd trueAnomalyAnglesVector = VectorXd::LinSpaced(discretizationStepCount, 0.0, 2.0 * M_PI);
 
-    return computeEffectivity_(coeVector, thrustVector, aThrustAcceleration, trueAnomalyAnglesVector);
+    return computeEffectivity_(coeVector, thrustVector, dQ_dOE, trueAnomalyAnglesVector);
 }
 
 Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const Derived& aGravitationalParameter)
@@ -817,18 +819,16 @@ Vector5d QLaw::computeNumerical_dQ_dOE(const Vector5d& aCOEVector, const double&
     return jacobian;
 }
 
-Vector3d QLaw::computeThrustVector(const Vector6d& aCOEVector, const double& aThrustAcceleration) const
+Vector5d QLaw::computeValid_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const
 {
-    const Matrix53d derivativeMatrix = QLaw::Compute_dOE_dF(aCOEVector, mu_);
-
-    const Vector5d dQ_dOE = compute_dQ_dOE(aCOEVector.segment<5>(0), aThrustAcceleration);
+    const Vector5d dQ_dOE = compute_dQ_dOE(aCOEVector, aThrustAcceleration);
 
     if (dQ_dOE.array().isNaN().any())
     {
         throw ostk::core::error::RuntimeError("NaN encountered in dQ_dOE calculation.");
     }
 
-    return dQ_dOE.transpose() * derivativeMatrix;
+    return dQ_dOE;
 }
 
 Vector5d QLaw::computeDeltaCOE(const Vector5d& aCOEVector) const
@@ -883,7 +883,7 @@ Vector6d QLaw::convertCartesianStateToCOEVector(const COE::CartesianState& aCart
 Tuple<double, double> QLaw::computeEffectivity_(
     const Vector6d& aCOEVector,
     const Vector3d& currentThrustVector,
-    const double& aThrustAcceleration,
+    const Vector5d& dQ_dOE,
     const VectorXd& trueAnomalyAngles
 ) const
 {
@@ -906,14 +906,7 @@ Tuple<double, double> QLaw::computeEffectivity_(
     Vector6d coeVector = aCOEVector;
     VectorXd dQ_dt(trueAnomalyAngles.size());
 
-    // ∂Q/∂oe only depends on the five non-anomalistic elements, which are held fixed over the
-    // sweep below.
-    const Vector5d dQ_dOE = compute_dQ_dOE(coeVector.segment<5>(0), aThrustAcceleration);
-
-    if (dQ_dOE.array().isNaN().any())
-    {
-        throw ostk::core::error::RuntimeError("NaN encountered in dQ_dOE calculation.");
-    }
+    // Note: ∂Q/∂oe only depends on the five non-anomalistic elements, which are held fixed over the sweep below.
 
     // For each true anomaly, compute Q̇
     // Coarse grid search is sufficient, no need to for finding the exact root.
