@@ -36,6 +36,88 @@ using ostk::astrodynamics::trajectory::orbit::model::blm::BrouwerLyddaneMeanShor
 using ostk::astrodynamics::trajectory::State;
 using ostk::astrodynamics::trajectory::state::CoordinateSubset;
 
+namespace
+{
+
+/// @brief Terms of the derivative of the orbital elements with respect to the thrust vector that do not depend on the
+/// true anomaly.
+struct DerivativeInvariants
+{
+    DerivativeInvariants(const Vector6d& aCOEVector, const double& aGravitationalParameter)
+        : eccentricity(aCOEVector[1]),
+          argumentOfPeriapsis(aCOEVector[4])
+    {
+        const double& semiMajorAxis = aCOEVector[0];
+        const double& inclination = aCOEVector[2];
+
+        // use direct formulas over COE static methods to avoid extra conversions for performance
+        semiLatusRectum = semiMajorAxis * (1.0 - eccentricity * eccentricity);
+        angularMomentum = std::sqrt(aGravitationalParameter * semiLatusRectum);
+
+        semiMajorAxisFactor = (2.0 * semiMajorAxis * semiMajorAxis / angularMomentum);
+        argumentOfPeriapsisFactor = 1.0 / (eccentricity * angularMomentum);
+
+        inclinationCosine = std::cos(inclination);
+        angularMomentumTimesInclinationSine = angularMomentum * std::sin(inclination);
+    }
+
+    double eccentricity;
+    double argumentOfPeriapsis;
+    double semiLatusRectum;
+    double angularMomentum;
+    double semiMajorAxisFactor;
+    double argumentOfPeriapsisFactor;
+    double inclinationCosine;
+    double angularMomentumTimesInclinationSine;
+};
+
+/// @brief Compute the derivative of the orbital elements with respect to the thrust vector, at a given true anomaly.
+Matrix53d Compute_dOE_dF_At(const DerivativeInvariants& anInvariants, const double& aTrueAnomaly)
+{
+    const double& eccentricity = anInvariants.eccentricity;
+    const double& semiLatusRectum = anInvariants.semiLatusRectum;
+    const double& angularMomentum = anInvariants.angularMomentum;
+
+    // Common grouped operations
+    const double trueAnomaly_sin = std::sin(aTrueAnomaly);
+    const double trueAnomaly_cos = std::cos(aTrueAnomaly);
+    const double trueAnomaly_ArgumentOfPeriapsis_sin = std::sin(aTrueAnomaly + anInvariants.argumentOfPeriapsis);
+    const double trueAnomaly_ArgumentOfPeriapsis_cos = std::cos(aTrueAnomaly + anInvariants.argumentOfPeriapsis);
+
+    const double radialDistance = semiLatusRectum / (1.0 + eccentricity * trueAnomaly_cos);
+
+    // columns: Orbital elements
+    // rows: theta, radial, angular momentum directions
+    Matrix53d derivativeMatrix = Matrix53d::Zero();
+
+    // Semi-major axis
+    derivativeMatrix(0, 0) = anInvariants.semiMajorAxisFactor * semiLatusRectum / radialDistance;
+    derivativeMatrix(0, 1) = anInvariants.semiMajorAxisFactor * eccentricity * trueAnomaly_sin;
+
+    // Eccentricity
+    derivativeMatrix(1, 0) =
+        (((semiLatusRectum + radialDistance) * trueAnomaly_cos) + (radialDistance * eccentricity)) / angularMomentum;
+    derivativeMatrix(1, 1) = (semiLatusRectum * trueAnomaly_sin / angularMomentum);
+
+    // Inclination
+    derivativeMatrix(2, 2) = (radialDistance * trueAnomaly_ArgumentOfPeriapsis_cos / angularMomentum);
+
+    // Right Ascension of the Ascending Node
+    derivativeMatrix(3, 2) =
+        (radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin) / anInvariants.angularMomentumTimesInclinationSine;
+
+    // Argument of Periapsis
+    derivativeMatrix(4, 0) =
+        (semiLatusRectum + radialDistance) * trueAnomaly_sin * anInvariants.argumentOfPeriapsisFactor;
+    derivativeMatrix(4, 1) = -semiLatusRectum * trueAnomaly_cos * anInvariants.argumentOfPeriapsisFactor;
+    derivativeMatrix(4, 2) = (-radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin * anInvariants.inclinationCosine) /
+                             anInvariants.angularMomentumTimesInclinationSine;
+
+    return derivativeMatrix;
+}
+
+}  // namespace
+
 QLaw::Parameters::Parameters(
     const Map<COE::Element, Tuple<double, double>>& anElementWeightsMap,
     const Size& aMValue,
@@ -517,52 +599,7 @@ Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const Derived& aGravi
 
 Matrix53d QLaw::Compute_dOE_dF(const Vector6d& aCOEVector, const double& aGravitationalParameter)
 {
-    const double& semiMajorAxis = aCOEVector[0];
-    const double& eccentricity = aCOEVector[1];
-    const double& inclination = aCOEVector[2];
-    const double& argumentOfPeriapsis = aCOEVector[4];
-    const double& trueAnomaly = aCOEVector[5];
-
-    // use direct formulas over COE static methods to avoid extra conversions for performance
-    const double semiLatusRectum = semiMajorAxis * (1.0 - eccentricity * eccentricity);
-    const double angularMomentum = std::sqrt(aGravitationalParameter * semiLatusRectum);
-    const double radialDistance = semiLatusRectum / (1.0 + eccentricity * std::cos(trueAnomaly));
-
-    // columns: Orbital elements
-    // rows: theta, radial, angular momentum directions
-    Matrix53d derivativeMatrix = Matrix53d::Zero();
-
-    // Common grouped operations
-    const double trueAnomaly_sin = std::sin(trueAnomaly);
-    const double trueAnomaly_cos = std::cos(trueAnomaly);
-    const double trueAnomaly_ArgumentOfPeriapsis_sin = std::sin(trueAnomaly + argumentOfPeriapsis);
-    const double trueAnomaly_ArgumentOfPeriapsis_cos = std::cos(trueAnomaly + argumentOfPeriapsis);
-
-    // Semi-major axis
-    const double sma_alpha = (2.0 * semiMajorAxis * semiMajorAxis / angularMomentum);
-    derivativeMatrix(0, 0) = sma_alpha * semiLatusRectum / radialDistance;
-    derivativeMatrix(0, 1) = sma_alpha * eccentricity * trueAnomaly_sin;
-
-    // Eccentricity
-    derivativeMatrix(1, 0) =
-        (((semiLatusRectum + radialDistance) * trueAnomaly_cos) + (radialDistance * eccentricity)) / angularMomentum;
-    derivativeMatrix(1, 1) = (semiLatusRectum * trueAnomaly_sin / angularMomentum);
-
-    // Inclination
-    derivativeMatrix(2, 2) = (radialDistance * trueAnomaly_ArgumentOfPeriapsis_cos / angularMomentum);
-
-    // Right Ascension of the Ascending Node
-    derivativeMatrix(3, 2) =
-        (radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin) / (angularMomentum * std::sin(inclination));
-
-    // Argument of Periapsis
-    const double aop_alpha = 1.0 / (eccentricity * angularMomentum);
-    derivativeMatrix(4, 0) = (semiLatusRectum + radialDistance) * trueAnomaly_sin * aop_alpha;
-    derivativeMatrix(4, 1) = -semiLatusRectum * trueAnomaly_cos * aop_alpha;
-    derivativeMatrix(4, 2) = (-radialDistance * trueAnomaly_ArgumentOfPeriapsis_sin * std::cos(inclination)) /
-                             (angularMomentum * std::sin(inclination));
-
-    return derivativeMatrix;
+    return Compute_dOE_dF_At(DerivativeInvariants(aCOEVector, aGravitationalParameter), aCOEVector[5]);
 }
 
 Vector5d QLaw::computeAnalytical_dQ_dOE(const Vector5d& aCOEVector, const double& aThrustAcceleration) const
@@ -898,9 +935,10 @@ Tuple<double, double> QLaw::computeEffectivity_(
             std::sqrt(aThrustDirection[0] * aThrustDirection[0] + aThrustDirection[1] * aThrustDirection[1])
         );
 
-        return aThrustDirection[0] * std::cos(alphaStar) * std::cos(betaStar) +
-               aThrustDirection[1] * std::sin(alphaStar) * std::cos(betaStar) +
-               aThrustDirection[2] * std::sin(betaStar);
+        const double betaStar_cos = std::cos(betaStar);
+
+        return aThrustDirection[0] * std::cos(alphaStar) * betaStar_cos +
+               aThrustDirection[1] * std::sin(alphaStar) * betaStar_cos + aThrustDirection[2] * std::sin(betaStar);
     };
 
     Vector6d coeVector = aCOEVector;
@@ -917,12 +955,13 @@ Tuple<double, double> QLaw::computeEffectivity_(
 
     // For each true anomaly, compute Q̇
     // Coarse grid search is sufficient, no need to for finding the exact root.
+    const DerivativeInvariants derivativeInvariants(coeVector, mu_);
+
     Index i = 0;
     for (Index j = 0; j < (Index)trueAnomalyAngles.size(); ++j)
     {
-        coeVector[5] = trueAnomalyAngles(j);
-
-        const Vector3d thrustVector = dQ_dOE.transpose() * QLaw::Compute_dOE_dF(coeVector, mu_);
+        const Vector3d thrustVector =
+            dQ_dOE.transpose() * Compute_dOE_dF_At(derivativeInvariants, trueAnomalyAngles(j));
 
         dQ_dt[i] = compute_dQn_dt(thrustVector);
 
