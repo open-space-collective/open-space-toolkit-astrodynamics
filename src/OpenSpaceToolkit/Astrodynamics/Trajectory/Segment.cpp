@@ -50,6 +50,16 @@ using ostk::astrodynamics::trajectory::state::coordinatesubset::CartesianVelocit
 using ostk::astrodynamics::trajectory::StateBuilder;
 using FlightManeuver = ostk::astrodynamics::flight::Maneuver;
 
+namespace
+{
+
+// When solving for thrust toggles, the step size is limited to the smallest of this maximum, and of the subsegment
+// duration divided by this count.
+const double maximumToggleStepSize_s = 120.0;
+const double minimumToggleStepCount = 10.0;
+
+}  // namespace
+
 Segment::ManeuverConstraints::ManeuverConstraints(
     const std::optional<Duration>& aMinimumDuration,
     const std::optional<Pair<Duration, MaximumManeuverDurationViolationStrategy>>& aMaximumManeuverDurationAndStrategy,
@@ -909,6 +919,160 @@ Segment::Solution Segment::solve(
         return segmentConditionIsSatisfied;
     };
 
+    // Helper lambda to get the maneuver intervals that might influence the maximum duty cycle constraint of a candidate
+    // maneuver starting at the provided instant
+    const auto getManeuverIntervalsToConsiderForDutyCycle = [&](const Instant& aCandidateManeuverStart
+                                                            ) -> Array<Interval>
+    {
+        const Instant dutyCycleInfluenceCutoff = aCandidateManeuverStart - maneuverConstraints.maximumDutyCycle->second;
+
+        Array<Interval> maneuverIntervals = Array<Interval>::Empty();
+
+        for (const Array<Interval>& intervals : {sortedPreviousManeuverIntervals, acceptedManeuverIntervals})
+        {
+            for (const Interval& interval : intervals)
+            {
+                if (interval.getEnd() >= dutyCycleInfluenceCutoff)
+                {
+                    maneuverIntervals.add(interval);
+                }
+            }
+        }
+
+        return maneuverIntervals;
+    };
+
+    // Step size used to discretize the search space to find a maneuver interval compliant with the maximum duty cycle.
+    static const Duration dutyCycleSearchStepSize = Duration::Seconds(10.0);
+
+    // Helper lambda to find the earliest (and then longest) chunk of a candidate maneuver that complies with the
+    // maximum duty cycle, if any.
+    const auto findDutyCycleCompliantChunk = [&](const Interval& candidateManeuverInterval,
+                                                 const Array<Interval>& previousManeuverIntervalsToConsiderForDutyCycle
+                                             ) -> std::optional<Interval>
+    {
+        const Duration& maximumManeuverDuration = maneuverConstraints.maximumManeuverDurationAndStrategy->first;
+
+        // Discretize using dutyCycleSearchStepSize and try different candidate maneuvers, whilst:
+        // - keeping the start time as close as possible to the original start time
+        // - maximizing the duration
+        //
+        // Example:
+        //    (previous maneuvers)                 (candidate maneuver)
+        // --|***|----|************|-----------|****************************|
+        //
+        //                                      Candidate 1
+        //                         duration = min(numerator, original duration)
+        // --|***|----|************|-----------|************|         [REJECTED]
+        //
+        //                                    Candidate 2
+        //                                 duration -= stepSize
+        // --|***|----|************|-----------|********|             [REJECTED]
+        //
+        //                                   Candidate 3
+        //                                 duration -= stepSize
+        // --|***|----|************|-----------|****|                 [REJECTED]
+        //
+        //
+        //                      (shift start time by stepSzie)
+        //
+        //
+        //                                      Candidate 1
+        //                         duration = min(numerator, original end - new start)
+        // --|***|----|************|---------------|************|         [REJECTED]
+        //
+        //                                    Candidate 2
+        //                                 duration -= stepSize
+        // --|***|----|************|---------------|********|             [REJECTED]
+        //
+        //                                   Candidate 3
+        //                                 duration -= stepSize
+        // --|***|----|************|---------------|****|                 [ACCEPTED]
+        const auto isDutyCycleCompliant = [&](const Interval& anInterval) -> bool
+        {
+            return maneuverConstraints.intervalHasValidMaximumDutyCycle(
+                anInterval, previousManeuverIntervalsToConsiderForDutyCycle
+            );
+        };
+
+        const Duration minimumDuration = maneuverConstraints.minimumDuration.value_or(Duration::Nanoseconds(1.0));
+
+        for (Instant start = candidateManeuverInterval.getStart(); start < candidateManeuverInterval.getEnd();
+             start += dutyCycleSearchStepSize)
+        {
+            const Duration longestDuration =
+                std::min(candidateManeuverInterval.getEnd() - start, maximumManeuverDuration);
+
+            if (longestDuration < minimumDuration)
+            {
+                continue;
+            }
+
+            // For a given start, the maneuvering time within the duty cycle window never decreases with the maneuver
+            // duration: if the shortest duration is not compliant, none is.
+            Duration shortestDuration = longestDuration;
+            while (shortestDuration - dutyCycleSearchStepSize >= minimumDuration)
+            {
+                shortestDuration -= dutyCycleSearchStepSize;
+            }
+
+            if (!isDutyCycleCompliant(Interval::Closed(start, start + shortestDuration)))
+            {
+                continue;
+            }
+
+            for (Duration duration = longestDuration; duration >= minimumDuration; duration -= dutyCycleSearchStepSize)
+            {
+                const Interval chunk = Interval::Closed(start, start + duration);
+
+                if (isDutyCycleCompliant(chunk))
+                {
+                    return chunk;
+                }
+            }
+        }
+
+        return std::nullopt;
+    };
+
+    // Helper lambda to limit how far a candidate maneuver has to be solved for, with the "Chunk" strategy and a duty
+    // cycle constraint.
+    //
+    // The earliest compliant chunk is the same for all candidate maneuvers that end after its start plus the maximum
+    // maneuver duration, so there is no need to find out when exactly the thrust turns off beyond that instant.
+    const auto limitDutyCycleSolutionInstant = [&](const Instant& aCandidateManeuverStart,
+                                                   const Instant& anEndInstant) -> Instant
+    {
+        const Array<Interval> previousIntervals = getManeuverIntervalsToConsiderForDutyCycle(aCandidateManeuverStart);
+
+        for (const Interval& previousInterval : previousIntervals)
+        {
+            // Leave it to the duty cycle check to report this, if the candidate maneuver gets that far
+            if (previousInterval.getEnd() >= aCandidateManeuverStart)
+            {
+                return anEndInstant;
+            }
+        }
+
+        const std::optional<Interval> chunk =
+            findDutyCycleCompliantChunk(Interval::Closed(aCandidateManeuverStart, anEndInstant), previousIntervals);
+
+        if (!chunk.has_value())
+        {
+            return anEndInstant;
+        }
+
+        // The solver shortens its last steps to land on the end instant, and derives its maximum step size from the
+        // duration to solve for. Margins are taken for neither to alter the steps up to the limit, such that a thrust
+        // arc that ends before it is solved identically.
+        const Instant limit = chunk->getStart() + maneuverConstraints.maximumManeuverDurationAndStrategy->first +
+                              Duration::Seconds(maximumToggleStepSize_s);
+        const Instant minimumEndInstant =
+            aCandidateManeuverStart + Duration::Seconds(maximumToggleStepSize_s * minimumToggleStepCount);
+
+        return std::min(std::max(limit, minimumEndInstant), anEndInstant);
+    };
+
     // Helper lambda to solve a single maneuver and extract results
     const auto solveSingleManeuver = [&](const Shared<Thruster>& thrusterDynamics
                                      ) -> std::pair<Segment::Solution, std::optional<FlightManeuver>>
@@ -955,8 +1119,15 @@ Segment::Solution Segment::solve(
                 optimizedTriming = maneuverConstraints.maximumDutyCycle->second;
             }
 
-            maximumManeuverSolutionInstant =
-                std::min(segmentStates.getLast().getInstant() + optimizedTriming, maximumManeuverSolutionInstant);
+            const Instant maneuverStart = segmentStates.getLast().getInstant();
+
+            maximumManeuverSolutionInstant = std::min(maneuverStart + optimizedTriming, maximumManeuverSolutionInstant);
+
+            if (maneuverConstraints.maximumDutyCycle.has_value())
+            {
+                maximumManeuverSolutionInstant =
+                    limitDutyCycleSolutionInstant(maneuverStart, maximumManeuverSolutionInstant);
+            }
         }
 
         const Segment::Solution maneuverSolution =
@@ -1047,8 +1218,7 @@ Segment::Solution Segment::solve(
         // The maximum maneuver duration is always defined when the maximum duty cycle is defined
         const Duration& maximumManeuverDuration = maneuverConstraints.maximumManeuverDurationAndStrategy->first;
 
-        // Define a step size that is used to discretize the search space to find a valid maneuver interval.
-        const Duration stepSize = Duration::Seconds(10.0);
+        const Duration& stepSize = dutyCycleSearchStepSize;
         switch (maneuverConstraints.maximumManeuverDurationAndStrategy->second)
         {
             case MaximumManeuverDurationViolationStrategy::Fail:
@@ -1225,68 +1395,13 @@ Segment::Solution Segment::solve(
 
             case MaximumManeuverDurationViolationStrategy::Chunk:
             {
-                // Discretize using stepSize and try different candidate maneuvers, whilst:
-                // - keeping the start time as close as possible to the original start time
-                // - maximizing the duration
-                //
-                // Example:
-                //    (previous maneuvers)                 (candidate maneuver)
-                // --|***|----|************|-----------|****************************|
-                //
-                //                                      Candidate 1
-                //                         duration = min(numerator, original duration)
-                // --|***|----|************|-----------|************|         [REJECTED]
-                //
-                //                                    Candidate 2
-                //                                 duration -= stepSize
-                // --|***|----|************|-----------|********|             [REJECTED]
-                //
-                //                                   Candidate 3
-                //                                 duration -= stepSize
-                // --|***|----|************|-----------|****|                 [REJECTED]
-                //
-                //
-                //                      (shift start time by stepSzie)
-                //
-                //
-                //                                      Candidate 1
-                //                         duration = min(numerator, original end - new start)
-                // --|***|----|************|---------------|************|         [REJECTED]
-                //
-                //                                    Candidate 2
-                //                                 duration -= stepSize
-                // --|***|----|************|---------------|********|             [REJECTED]
-                //
-                //                                   Candidate 3
-                //                                 duration -= stepSize
-                // --|***|----|************|---------------|****|                 [ACCEPTED]
-                Instant newStart = candidateManeuverInterval.getStart();
-                while (newStart < candidateManeuverInterval.getEnd())
+                const std::optional<Interval> chunk = findDutyCycleCompliantChunk(
+                    candidateManeuverInterval, previousManeuverIntervalsToConsiderForDutyCycle
+                );
+
+                if (chunk.has_value())
                 {
-                    Duration newDuration =
-                        std::min((candidateManeuverInterval.getEnd() - newStart), maximumManeuverDuration);
-
-                    while (newDuration > Duration::Zero())
-                    {
-                        const Interval newCandidateManeuverInterval =
-                            Interval::Closed(newStart, newStart + newDuration);
-
-                        if (!maneuverConstraints.intervalHasValidMinimumDuration(newCandidateManeuverInterval))
-                        {
-                            break;
-                        }
-
-                        if (maneuverConstraints.intervalHasValidMaximumDutyCycle(
-                                newCandidateManeuverInterval, previousManeuverIntervalsToConsiderForDutyCycle
-                            ))
-                        {
-                            return solveAndAcceptConstantLofManeuver(newCandidateManeuverInterval);
-                        }
-
-                        newDuration -= stepSize;
-                    }
-
-                    newStart += stepSize;
+                    return solveAndAcceptConstantLofManeuver(chunk.value());
                 }
 
                 // Could not find a valid maneuver interval, skip
@@ -1478,25 +1593,8 @@ Segment::Solution Segment::solve(
         if (maneuverConstraints.maximumDutyCycle.has_value())
         {
             // Create an array of maneuver intervals that might influence the maximum duty cycle constraint
-            const Instant dutyCycleInfluenceCutoff =
-                candidateManeuverInterval.getStart() - maneuverConstraints.maximumDutyCycle->second;
-            Array<Interval> previousManeuverIntervalsToConsiderForDutyCycle = Array<Interval>::Empty();
-
-            for (const auto& initialPreviousManeuverInterval : sortedPreviousManeuverIntervals)
-            {
-                if (initialPreviousManeuverInterval.getEnd() >= dutyCycleInfluenceCutoff)
-                {
-                    previousManeuverIntervalsToConsiderForDutyCycle.add(initialPreviousManeuverInterval);
-                }
-            }
-
-            for (const auto& acceptedManeuverInterval : acceptedManeuverIntervals)
-            {
-                if (acceptedManeuverInterval.getEnd() >= dutyCycleInfluenceCutoff)
-                {
-                    previousManeuverIntervalsToConsiderForDutyCycle.add(acceptedManeuverInterval);
-                }
-            }
+            const Array<Interval> previousManeuverIntervalsToConsiderForDutyCycle =
+                getManeuverIntervalsToConsiderForDutyCycle(candidateManeuverInterval.getStart());
 
             // Now, handle the maximum duty cycle constraint
             if (!maneuverConstraints.intervalHasValidMaximumDutyCycle(
@@ -1640,8 +1738,9 @@ Segment::Solution Segment::solveWithDynamics_(
     NumericalSolver numericalSolver = numericalSolver_;
     if (limitMaxStepSize)
     {
-        double maxStepSize =
-            std::min(120.0, static_cast<double>((anEndInstant - aState.getInstant()).inSeconds() / 10.0));
+        double maxStepSize = std::min(
+            maximumToggleStepSize_s, (anEndInstant - aState.getInstant()).inSeconds() / minimumToggleStepCount
+        );
         const std::optional<double> originalMaxStepSize = numericalSolver_.getMaxStepSize();
         if (originalMaxStepSize.has_value())
         {
